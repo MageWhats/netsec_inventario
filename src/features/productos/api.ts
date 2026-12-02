@@ -209,6 +209,23 @@ export function useAgregarColor() {
   })
 }
 
+/** Convierte un producto sin colores en uno de los colores (conserva SKU y stock) y crea los demás */
+export function useConvertirAColores() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (datos: { productoId: string; color: string; colores: string[] }) => {
+      const { data, error } = await supabase.rpc('convertir_a_colores', {
+        p_producto_id: datos.productoId,
+        p_color: datos.color,
+        p_colores: datos.colores,
+      })
+      if (error) throw error
+      return data
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: productosKeys.all }),
+  })
+}
+
 /** Guarda un color: los datos comunes en su familia (llegan a todos los colores) y los propios en el producto */
 export function useGuardarColor() {
   const queryClient = useQueryClient()

@@ -7,6 +7,7 @@ import { FormField } from '@/components/ui/FormField'
 import { Modal } from '@/components/ui/Modal'
 import {
   useCategorias,
+  useConvertirAColores,
   useCrearFamilia,
   useGuardarColor,
   useGuardarProducto,
@@ -37,12 +38,17 @@ export function ProductoFormModal({ open, onClose, producto, onSaved }: Producto
   const { mutateAsync: guardar, error: errorGuardar, reset: limpiarError } = useGuardarProducto()
   const crearFamilia = useCrearFamilia()
   const guardarColor = useGuardarColor()
+  const convertir = useConvertirAColores()
   /** Editando un color: los datos comunes se guardan en su producto con colores */
   const esColor = Boolean(producto?.familia)
   const [conColores, setConColores] = useState(false)
   const [colores, setColores] = useState<string[]>([])
   const [errorColores, setErrorColores] = useState<string | null>(null)
-  const error = errorGuardar ?? crearFamilia.error ?? guardarColor.error
+  /** Editando un producto sin colores: el color que le queda a él al convertirlo */
+  const convirtiendo = editando && conColores
+  const [colorPropio, setColorPropio] = useState('')
+  const [errorColorPropio, setErrorColorPropio] = useState<string | null>(null)
+  const error = errorGuardar ?? crearFamilia.error ?? guardarColor.error ?? convertir.error
 
   // Cada vez que se abre, los colores empiezan de cero
   const [abiertoAntes, setAbiertoAntes] = useState(open)
@@ -52,6 +58,8 @@ export function ProductoFormModal({ open, onClose, producto, onSaved }: Producto
       setConColores(false)
       setColores([])
       setErrorColores(null)
+      setColorPropio('')
+      setErrorColorPropio(null)
     }
   }
 
@@ -72,6 +80,7 @@ export function ProductoFormModal({ open, onClose, producto, onSaved }: Producto
     limpiarError()
     crearFamilia.reset()
     guardarColor.reset()
+    convertir.reset()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset de las mutaciones: solo al abrir
   }, [open, producto, reset, limpiarError])
 
@@ -108,6 +117,19 @@ export function ProductoFormModal({ open, onClose, producto, onSaved }: Producto
           costoInicial: datos.precio_costo ?? 0,
           stockMinimo: datos.stock_minimo ?? 0,
         })
+      } else if (convirtiendo && producto) {
+        const color = colorPropio.trim().replace(/\s+/g, ' ')
+        if (!color) {
+          setErrorColorPropio('Escribe el color de este producto.')
+          return
+        }
+        // Primero los cambios del formulario; la familia se crea con los datos ya guardados
+        await guardar({ id: producto.id, valores: datos })
+        id = await convertir.mutateAsync({
+          productoId: producto.id,
+          color: color.charAt(0).toUpperCase() + color.slice(1),
+          colores,
+        })
       } else if (producto?.familia) {
         id = await guardarColor.mutateAsync({
           id: producto.id,
@@ -141,7 +163,7 @@ export function ProductoFormModal({ open, onClose, producto, onSaved }: Producto
           </p>
         )}
 
-        {!editando && (
+        {!esColor && (
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-brand-border p-4">
             <input
               type="checkbox"
@@ -152,14 +174,37 @@ export function ProductoFormModal({ open, onClose, producto, onSaved }: Producto
             <span className="text-sm">
               <span className="font-medium">Viene en varios colores</span>
               <span className="mt-0.5 block text-slate-400">
-                Se crea un producto por color, con su propio stock y SKU. El precio y los demás datos son los mismos.
+                {editando
+                  ? 'Este producto queda como uno de los colores y conserva su SKU, stock e historial. Los demás colores se crean sin stock.'
+                  : 'Se crea un producto por color, con su propio stock y SKU. El precio y los demás datos son los mismos.'}
               </span>
             </span>
           </label>
         )}
 
+        {convirtiendo && (
+          <FormField
+            label="Color de este producto *"
+            error={errorColorPropio ?? undefined}
+            hint="El de las unidades que ya tienes"
+          >
+            <input
+              value={colorPropio}
+              onChange={(e) => {
+                setColorPropio(e.target.value)
+                setErrorColorPropio(null)
+              }}
+              maxLength={25}
+              placeholder="Negro"
+              className="input"
+            />
+          </FormField>
+        )}
+
         {conColores && (
           <ColoresInput
+            label={convirtiendo ? 'Otros colores' : 'Colores *'}
+            hint={convirtiendo ? 'Opcional: también se pueden agregar después' : undefined}
             colores={colores}
             onChange={(c) => {
               setColores(c)
@@ -185,11 +230,13 @@ export function ProductoFormModal({ open, onClose, producto, onSaved }: Producto
           <FormField
             label="SKU"
             hint={
-              editando
-                ? 'Se generó al crearlo y no cambia, aunque cambies la categoría'
-                : conColores
-                  ? 'Se asigna al guardar; cada color le agrega su código (-NEG, -AZU…)'
-                  : 'Se asigna al guardar, según la categoría'
+              convirtiendo
+                ? `No cambia; los colores nuevos salen como ${producto?.sku}-AZU, ${producto?.sku}-ROJ…`
+                : editando
+                  ? 'Se generó al crearlo y no cambia, aunque cambies la categoría'
+                  : conColores
+                    ? 'Se asigna al guardar; cada color le agrega su código (-NEG, -AZU…)'
+                    : 'Se asigna al guardar, según la categoría'
             }
           >
             <input className="input cursor-not-allowed font-mono opacity-70" readOnly tabIndex={-1} value={skuMostrado} />
@@ -211,7 +258,7 @@ export function ProductoFormModal({ open, onClose, producto, onSaved }: Producto
             <input className="input" {...register('modelo')} />
           </FormField>
 
-          {!conColores && (
+          {!(conColores && !editando) && (
             <FormField label="Código de barras" error={errors.codigo_barras?.message} className="sm:col-span-2">
               <div className="flex gap-2">
                 <input className="input" inputMode="numeric" {...register('codigo_barras')} />
@@ -313,7 +360,13 @@ export function ProductoFormModal({ open, onClose, producto, onSaved }: Producto
           </button>
           <button type="submit" disabled={isSubmitting} className="btn btn-primary">
             {isSubmitting && <Loader2 className="size-4 animate-spin" />}
-            {editando ? 'Guardar cambios' : conColores ? `Crear ${colores.length || ''} colores` : 'Crear producto'}
+            {convirtiendo
+              ? `Convertir${colores.length ? ` y crear ${colores.length} ${colores.length === 1 ? 'color' : 'colores'}` : ''}`
+              : editando
+                ? 'Guardar cambios'
+                : conColores
+                  ? `Crear ${colores.length || ''} colores`
+                  : 'Crear producto'}
           </button>
         </div>
       </form>
@@ -323,10 +376,14 @@ export function ProductoFormModal({ open, onClose, producto, onSaved }: Producto
 
 /** Lista de colores: se escribe uno y se agrega con Enter o con el botón */
 function ColoresInput({
+  label,
+  hint = 'Escribe un color y pulsa Enter',
   colores,
   onChange,
   error,
 }: {
+  label: string
+  hint?: string
   colores: string[]
   onChange: (colores: string[]) => void
   error: string | null
@@ -355,7 +412,7 @@ function ColoresInput({
   }
 
   return (
-    <FormField label="Colores *" error={error ?? aviso ?? undefined} hint="Escribe un color y pulsa Enter">
+    <FormField label={label} error={error ?? aviso ?? undefined} hint={hint}>
       <div className="flex gap-2">
         <input
           value={texto}

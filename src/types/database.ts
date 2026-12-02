@@ -1567,6 +1567,10 @@ export type Database = {
         Args: { p_familia_id: string; p_color: string; p_costo_inicial?: number; p_stock_minimo?: number }
         Returns: string
       }
+      convertir_a_colores: {
+        Args: { p_producto_id: string; p_color: string; p_colores?: string[] }
+        Returns: string
+      }
       iniciar_toma: {
         Args: { p_categoria_id?: string | null; p_notas?: string | null }
         Returns: string

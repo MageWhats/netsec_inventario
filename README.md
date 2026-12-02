@@ -133,6 +133,11 @@ Las migraciones están en `supabase/migrations/` y se ejecutan **en orden** en S
     período por concepto y **flujo de caja proyectado** por semanas (cartera, proveedores, gastos por pagar y
     recurrentes).
 
+28. `0028_convertir_a_colores.sql`: un producto sin colores se convierte en uno con colores desde **Editar producto**
+    → «Viene en varios colores». El producto queda como uno de los colores y conserva su SKU (que pasa a ser el SKU base:
+    los colores nuevos salen como NS-SW-0003-AZU), stock, movimientos, kardex y seriales. Los colores nuevos empiezan
+    sin stock, con el costo y el stock mínimo del producto. Solo *admin*. **Ejecútala antes de subir el código.**
+
 Las migraciones **0025, 0026 y 0027** se ejecutan en orden, después de la 0024.
 
 Reglas clave:
