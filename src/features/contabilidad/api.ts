@@ -267,9 +267,10 @@ export function useActualizarCuenta() {
 // ---------------------------------------------------------------------
 // Terceros: clientes, proveedores y otros (comerciantes, DIAN, bancos...)
 // ---------------------------------------------------------------------
-export function useTerceros() {
+export function useTerceros(enabled = true) {
   return useQuery({
     queryKey: contabilidadKeys.terceros(),
+    enabled,
     queryFn: async () => {
       const { data, error } = await supabase.from('terceros').select('*').order('nombre')
       if (error) throw error

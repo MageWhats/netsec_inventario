@@ -7,13 +7,16 @@ import { EstadoVacio } from '@/components/ui/EstadoVacio'
 import { usePermisos } from '@/features/auth/permisos'
 import { useMovimientos } from '@/features/movimientos/api'
 import { MovimientosTabla } from '@/features/movimientos/components/MovimientosTabla'
+import { useGrupoDe } from '@/features/terceros/api'
+import { OtrosRoles } from '@/features/terceros/components/OtrosRoles'
+import { TerceroFormModal } from '@/features/terceros/components/TerceroFormModal'
 import { useProveedor } from './api'
-import { ProveedorFormModal } from './components/ProveedorFormModal'
 
 export function ProveedorDetallePage() {
   const { id = '' } = useParams()
   const { data: proveedor, isLoading, error } = useProveedor(id)
   const entradas = useMovimientos({ proveedorId: id, limite: 100 })
+  const grupo = useGrupoDe('proveedor', id)
   const [editando, setEditando] = useState(false)
   const { esAdmin, puedeOperar } = usePermisos()
 
@@ -25,8 +28,8 @@ export function ProveedorDetallePage() {
         <p className="text-slate-400">
           {error ? `Error al cargar el proveedor: ${error.message}` : 'El proveedor no existe.'}
         </p>
-        <Link to="/proveedores" className="mt-4 inline-block text-brand-cyan hover:underline">
-          Volver a proveedores
+        <Link to="/terceros?tipo=proveedor" className="mt-4 inline-block text-brand-cyan hover:underline">
+          Volver a terceros
         </Link>
       </div>
     )
@@ -34,9 +37,9 @@ export function ProveedorDetallePage() {
 
   return (
     <>
-      <Link to="/proveedores" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-slate-200">
+      <Link to="/terceros" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-slate-200">
         <ArrowLeft className="size-4" />
-        Proveedores
+        Terceros
       </Link>
 
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -48,6 +51,7 @@ export function ProveedorDetallePage() {
             )}
           </div>
           <p className="mt-1 text-sm text-slate-400">{proveedor.nit ? `NIT ${proveedor.nit}` : 'Sin NIT'}</p>
+          <OtrosRoles grupo={grupo} actual="proveedor" />
         </div>
         <div className="flex gap-2">
           {proveedor.activo && puedeOperar && (
@@ -57,7 +61,7 @@ export function ProveedorDetallePage() {
             </Link>
           )}
           {esAdmin && (
-            <button onClick={() => setEditando(true)} className="btn btn-primary">
+            <button onClick={() => setEditando(true)} disabled={!grupo} className="btn btn-primary">
               <Pencil className="size-4" />
               Editar
             </button>
@@ -91,7 +95,7 @@ export function ProveedorDetallePage() {
         )}
       </section>
 
-      <ProveedorFormModal open={editando} onClose={() => setEditando(false)} proveedor={proveedor} />
+      <TerceroFormModal open={editando} onClose={() => setEditando(false)} grupo={grupo} />
     </>
   )
 }

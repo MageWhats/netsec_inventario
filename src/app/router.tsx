@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { AppLayout } from '@/app/AppLayout'
 import { NotFoundPage } from '@/app/NotFoundPage'
 import { FullScreenLoader } from '@/components/ui/FullScreenLoader'
@@ -153,17 +153,16 @@ export const router = createBrowserRouter([
             ],
           },
           {
-            path: 'clientes',
-            lazy: () => import('@/features/clientes/ClientesPage').then((m) => ({ Component: m.ClientesPage })),
+            path: 'terceros',
+            lazy: () => import('@/features/terceros/TercerosPage').then((m) => ({ Component: m.TercerosPage })),
           },
+          // Clientes y proveedores se unificaron en Terceros; las fichas siguen en su ruta
+          { path: 'clientes', element: <Navigate to="/terceros?tipo=cliente" replace /> },
           {
             path: 'clientes/:id',
             lazy: () => import('@/features/clientes/ClienteDetallePage').then((m) => ({ Component: m.ClienteDetallePage })),
           },
-          {
-            path: 'proveedores',
-            lazy: () => import('@/features/proveedores/ProveedoresPage').then((m) => ({ Component: m.ProveedoresPage })),
-          },
+          { path: 'proveedores', element: <Navigate to="/terceros?tipo=proveedor" replace /> },
           {
             path: 'proveedores/:id',
             lazy: () =>

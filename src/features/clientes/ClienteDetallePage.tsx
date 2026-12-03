@@ -10,13 +10,16 @@ import { EstadoUnidadBadge } from '@/features/productos/components/badges'
 import { useMovimientos } from '@/features/movimientos/api'
 import { MovimientosTabla } from '@/features/movimientos/components/MovimientosTabla'
 import { formatearNumero } from '@/features/movimientos/tipos'
+import { useGrupoDe } from '@/features/terceros/api'
+import { OtrosRoles } from '@/features/terceros/components/OtrosRoles'
+import { TerceroFormModal } from '@/features/terceros/components/TerceroFormModal'
 import { useCliente, useSerialesCliente } from './api'
-import { ClienteFormModal } from './components/ClienteFormModal'
 import { etiquetaDocumento } from './schema'
 
 export function ClienteDetallePage() {
   const { id = '' } = useParams()
   const { data: cliente, isLoading, error } = useCliente(id)
+  const grupo = useGrupoDe('cliente', id)
   const [editando, setEditando] = useState(false)
   const { esAdmin, puedeOperar, verCostos } = usePermisos()
 
@@ -26,8 +29,8 @@ export function ClienteDetallePage() {
     return (
       <div className="p-10 text-center">
         <p className="text-slate-400">{error ? `Error al cargar el cliente: ${error.message}` : 'El cliente no existe.'}</p>
-        <Link to="/clientes" className="mt-4 inline-block text-brand-cyan hover:underline">
-          Volver a clientes
+        <Link to="/terceros?tipo=cliente" className="mt-4 inline-block text-brand-cyan hover:underline">
+          Volver a terceros
         </Link>
       </div>
     )
@@ -35,9 +38,9 @@ export function ClienteDetallePage() {
 
   return (
     <>
-      <Link to="/clientes" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-slate-200">
+      <Link to="/terceros" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-slate-200">
         <ArrowLeft className="size-4" />
-        Clientes
+        Terceros
       </Link>
 
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -49,6 +52,7 @@ export function ClienteDetallePage() {
             )}
           </div>
           <p className="mt-1 text-sm text-slate-400">{etiquetaDocumento(cliente)}</p>
+          <OtrosRoles grupo={grupo} actual="cliente" />
         </div>
         <div className="flex gap-2">
           {cliente.activo && puedeOperar && (
@@ -64,7 +68,7 @@ export function ClienteDetallePage() {
             </Link>
           )}
           {esAdmin && (
-            <button onClick={() => setEditando(true)} className="btn btn-primary">
+            <button onClick={() => setEditando(true)} disabled={!grupo} className="btn btn-primary">
               <Pencil className="size-4" />
               Editar
             </button>
@@ -89,7 +93,7 @@ export function ClienteDetallePage() {
       <HistorialSalidas clienteId={cliente.id} />
       <SerialesVendidos clienteId={cliente.id} />
 
-      <ClienteFormModal open={editando} onClose={() => setEditando(false)} cliente={cliente} />
+      <TerceroFormModal open={editando} onClose={() => setEditando(false)} grupo={grupo} />
     </>
   )
 }

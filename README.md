@@ -328,6 +328,12 @@ En producción el hosting ya sirve la app con HTTPS.
   ajustes). Lleva los datos de la empresa (Configuración → Empresa), el cliente o proveedor, los seriales, la
   garantía de cada producto con su fecha de vencimiento, el pie configurable y espacio para las firmas. No incluye
   costos ni márgenes.
+- **Terceros** (menú lateral): clientes, proveedores y los demás terceros de la contabilidad (DIAN, bancos,
+  socios…) en una sola lista, con filtro por tipo y exportación. *Nuevo tercero* pide si es cliente, proveedor o
+  ambos; sin ninguno queda como otro tercero. Por dentro cada rol sigue en su tabla (`clientes`, `proveedores`,
+  `terceros`) y la lista los junta por número de documento; a un tercero se le pueden sumar roles, pero no quitar
+  (tienen historial: se desactiva). Las fichas de cliente y de proveedor siguen en `/clientes/:id` y
+  `/proveedores/:id`.
 - **Seriales y garantías** (menú lateral): se escanea o escribe un serial o una MAC y se ve el producto, su estado,
   su historia, a quién se vendió y hasta cuándo tiene garantía (meses de su categoría desde la venta).
 - **Órdenes de compra:** lo que se le pide a cada proveedor, con PDF para enviárselo. *Recibir mercancía* abre una
@@ -374,8 +380,8 @@ src/
   app/          router, providers, páginas globales
   lib/          cliente Supabase y utilidades
   components/ui componentes reutilizables
-  features/     un módulo por funcionalidad (auth, productos, movimientos, clientes, proveedores, compras,
-                seriales, inventario, reportes, configuración, dashboard)
+  features/     un módulo por funcionalidad (auth, productos, movimientos, terceros, clientes, proveedores,
+                compras, seriales, inventario, reportes, configuración, dashboard)
   types/        tipos (incluye los generados desde Supabase)
 tests/db/       pruebas de las migraciones y funciones SQL (PostgreSQL embebido)
 ```

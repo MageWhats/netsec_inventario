@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   ArrowUpFromLine,
   Barcode,
+  Contact,
   CornerDownLeft,
   FileText,
   Loader2,
@@ -100,7 +101,7 @@ function Paleta({ onClose }: { onClose: () => void }) {
         ['Consultar un serial o garantía', Barcode, '/seriales', true],
         ['Productos', Package, '/productos', true],
         ['Movimientos', ArrowLeftRight, '/movimientos', true],
-        ['Clientes', Users, '/clientes', true],
+        ['Terceros: clientes y proveedores', Contact, '/terceros', true],
         ['Órdenes de compra', ShoppingCart, '/compras', verCostos],
       ]
       for (const [titulo, icono, ir, visible] of accesos) {
