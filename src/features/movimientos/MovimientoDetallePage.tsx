@@ -17,6 +17,7 @@ import { formatearFecha, formatearPrecio } from '@/lib/format'
 import { useMovimiento, useMovimientosEnlazados } from './api'
 import { AnularMovimientoModal } from './components/AnularMovimientoModal'
 import { CufeMovimiento } from './components/CufeMovimiento'
+import { PagosEntrada } from './components/PagosEntrada'
 import { TipoMovimientoBadge } from './components/MovimientosTabla'
 import { agruparPorProducto, tituloDocumento } from './detalle'
 import { describirMotivo, esAjuste, formatearNumero, tiposMovimiento } from './tipos'
@@ -60,6 +61,8 @@ export function MovimientoDetallePage() {
   const mostrarValores = movimiento.tipo === 'salida' || verCostos
   const total = grupos.reduce((s, g) => s + g.subtotal, 0)
   const totalUnidades = grupos.reduce((s, g) => s + g.cantidad, 0)
+  // Entradas: lo que rebajó el proveedor, ya repartido en los costos de las líneas
+  const descuento = movimiento.tipo === 'entrada' ? Number(movimiento.descuento ?? 0) : 0
   // Margen de la venta con el costo guardado en cada línea (solo si todas lo tienen)
   const costoVenta =
     movimiento.tipo === 'salida' && movimiento.items.every((i) => i.costo_unitario !== null)
@@ -276,6 +279,7 @@ export function MovimientoDetallePage() {
 
       {/* Cobro: dato interno (admin y lectura), no sale en el comprobante impreso */}
       {movimiento.tipo === 'salida' && verCostos && !anulado && <PagosVenta venta={movimiento} />}
+      {movimiento.tipo === 'entrada' && verContabilidad && !anulado && <PagosEntrada entrada={movimiento} total={total} />}
 
       <section className="overflow-hidden rounded-2xl border border-brand-border bg-brand-card print:border-slate-300 print:bg-white">
         <div className="overflow-x-auto">
@@ -335,6 +339,24 @@ export function MovimientoDetallePage() {
               ))}
             </tbody>
             <tfoot className="border-t border-brand-border font-semibold">
+              {mostrarValores && descuento > 0 && (
+                <>
+                  <tr className="font-normal text-slate-400 print:text-black">
+                    <td className="px-4 pt-3" colSpan={3}>
+                      Valor de la factura antes del descuento
+                    </td>
+                    <td className="px-4 pt-3 text-right whitespace-nowrap">{formatearPrecio(total + descuento)}</td>
+                  </tr>
+                  <tr className="font-normal text-slate-400 print:text-black">
+                    <td className="px-4 pt-1" colSpan={3}>
+                      Descuento del proveedor <span className="text-xs">(ya repartido en los costos de arriba)</span>
+                    </td>
+                    <td className="px-4 pt-1 text-right whitespace-nowrap text-emerald-400 print:text-black">
+                      −{formatearPrecio(descuento)}
+                    </td>
+                  </tr>
+                </>
+              )}
               <tr>
                 <td className="px-4 py-3">Total</td>
                 <td className="px-4 py-3 text-right">{totalUnidades}</td>

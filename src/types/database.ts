@@ -551,6 +551,7 @@ export type Database = {
           motivo_anulacion: string | null
           anula_id: string | null
           cufe: string | null
+          descuento: number
         }
         Insert: {
           id?: string
@@ -1037,6 +1038,7 @@ export type Database = {
           anulado_at: string | null
           anulado_por: string | null
           motivo_anulacion: string | null
+          movimiento_id: string | null
         }
         Insert: never
         Update: never
@@ -1791,6 +1793,31 @@ export type Database = {
       cancelar_orden_compra: {
         Args: { p_id: string }
         Returns: undefined
+      }
+      registrar_entrada: {
+        Args: {
+          p_items: Json
+          p_proveedor_id?: string | null
+          p_orden_id?: string | null
+          p_bodega_id?: string | null
+          p_referencia?: string | null
+          p_notas?: string | null
+          p_fecha?: string | null
+          p_descuento?: number
+          p_pago?: Json | null
+        }
+        Returns: string
+      }
+      pagar_entrada: {
+        Args: {
+          p_movimiento_id: string
+          p_cuenta_tesoreria_id: string
+          p_metodo: Database['public']['Enums']['metodo_pago']
+          p_valor?: number | null
+          p_fecha?: string | null
+          p_referencia?: string | null
+        }
+        Returns: string
       }
       recibir_orden_compra: {
         Args: {

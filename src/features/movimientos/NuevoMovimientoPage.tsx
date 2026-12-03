@@ -10,13 +10,14 @@ import { usePermisos } from '@/features/auth/permisos'
 import { ClienteFormModal } from '@/features/clientes/components/ClienteFormModal'
 import { useClientes, type Cliente } from '@/features/clientes/api'
 import { etiquetaDocumento } from '@/features/clientes/schema'
-import { PLAZOS } from '@/features/cartera/api'
-import { formatearOrden, useOrden, useRecibirOrden } from '@/features/compras/api'
+import { PLAZOS, metodosPago, type MetodoPago } from '@/features/cartera/api'
+import { formatearOrden, useOrden } from '@/features/compras/api'
 import { formatearCotizacion, useCotizacion } from '@/features/cotizaciones/api'
 import { useProductos, type Producto } from '@/features/productos/api'
 import { StockBadge } from '@/features/productos/components/badges'
 import { ProveedorFormModal } from '@/features/proveedores/components/ProveedorFormModal'
 import { useProveedores, type Proveedor } from '@/features/proveedores/api'
+import { SelectorCaja } from '@/features/tesoreria/components/Comunes'
 import { mensajeError } from '@/lib/errores'
 import { fechaIso } from '@/lib/exportar'
 import { formatearFecha, formatearPrecio } from '@/lib/format'
@@ -24,6 +25,7 @@ import { formatearFechaCorta } from '@/lib/garantia'
 import {
   useBodegas,
   useMovimiento,
+  useRegistrarEntrada,
   useRegistrarMovimiento,
   useRegistrarVenta,
   useSalidasParaDevolucion,
@@ -83,8 +85,8 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
   const { data: proveedores = [] } = useProveedores()
   const { data: bodegas = [] } = useBodegas()
   const registrarMovimiento = useRegistrarMovimiento()
-  const recibirOrden = useRecibirOrden()
-  const { esAdmin, verCostos } = usePermisos()
+  const registrarEntrada = useRegistrarEntrada()
+  const { esAdmin, verCostos, llevaContabilidad } = usePermisos()
 
   // Recepción de una orden de compra (?orden=): proveedor fijo y solo los productos pendientes de la orden
   const ordenId = tipo === 'entrada' ? params.get('orden') : null
@@ -95,7 +97,7 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
       .map((i) => [i.producto_id, { pendiente: i.cantidad - i.recibido, costo: i.costo_unitario }]),
   )
   const registrarVenta = useRegistrarVenta()
-  const registrar = ordenId ? recibirOrden : tipo === 'salida' ? registrarVenta : registrarMovimiento
+  const registrar = tipo === 'entrada' ? registrarEntrada : tipo === 'salida' ? registrarVenta : registrarMovimiento
 
   // Venta desde una cotización (?cotizacion=): se precargan el cliente, los productos y los precios cotizados
   const cotizacionId = tipo === 'salida' ? params.get('cotizacion') : null
@@ -112,6 +114,12 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
   /** Salidas: la referencia solo se usa para el número de la factura electrónica, si la hay */
   const [conFactura, setConFactura] = useState(false)
   const [notas, setNotas] = useState('')
+  // Entradas: descuento que hizo el proveedor en la factura y, opcionalmente, el pago en el mismo paso
+  const [descuento, setDescuento] = useState(Number.NaN)
+  const [pagarAhora, setPagarAhora] = useState(false)
+  const [cajaPago, setCajaPago] = useState('')
+  const [metodoPago, setMetodoPago] = useState<MetodoPago>('transferencia')
+  const [referenciaPago, setReferenciaPago] = useState('')
   // Ajustes: motivo de la lista y, en una devolución, la venta de origen (se pueden precargar con ?motivo=&origen=)
   const [motivo, setMotivo] = useState<MotivoAjuste | ''>(() => {
     const m = params.get('motivo')
@@ -259,11 +267,18 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
     erroresCabecera.credito = 'Una venta a crédito requiere el cliente: elígelo arriba o paga de contado.'
   }
   if (lineas.length === 0) erroresCabecera.lineas = 'Agrega al menos un producto.'
-  const esValido = erroresLineas.size === 0 && Object.keys(erroresCabecera).length === 0
-  const mostrarErrores = intentoGuardar
 
   const totalUnidades = lineas.reduce((s, l) => s + unidadesLinea(l), 0)
   const totalValor = lineas.reduce((s, l) => s + subtotalLinea(l), 0)
+  const valorDescuento = tipo === 'entrada' && Number.isFinite(descuento) ? descuento : 0
+  const totalNeto = totalValor - valorDescuento
+  if (valorDescuento < 0) erroresCabecera.descuento = 'El descuento no puede ser negativo.'
+  else if (valorDescuento > 0 && valorDescuento >= totalValor) {
+    erroresCabecera.descuento = 'El descuento debe ser menor que el valor de los productos.'
+  }
+  if (tipo === 'entrada' && pagarAhora && !cajaPago) erroresCabecera.pago = 'Elige de qué caja o banco sale el pago.'
+  const esValido = erroresLineas.size === 0 && Object.keys(erroresCabecera).length === 0
+  const mostrarErrores = intentoGuardar
 
   const vence = (() => {
     const d = fecha ? new Date(fecha) : new Date()
@@ -286,15 +301,20 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
         navigate(`/movimientos/${id}`, { replace: true, state: { creado: true } })
       },
     }
-    if (ordenId) {
-      recibirOrden.mutate(
+    if (tipo === 'entrada') {
+      registrarEntrada.mutate(
         {
-          p_orden_id: ordenId,
           p_items: construirItems(tipo, lineas),
+          p_orden_id: ordenId,
+          p_proveedor_id: ordenId ? null : proveedorId || null,
           p_bodega_id: bodegaId || null,
           p_referencia: referencia,
           p_notas: notas,
           p_fecha: new Date(fecha).toISOString(),
+          p_descuento: valorDescuento,
+          p_pago: pagarAhora
+            ? { cuenta_tesoreria_id: cajaPago, metodo: metodoPago, referencia: referenciaPago.trim() || null }
+            : null,
         },
         alGuardar,
       )
@@ -322,7 +342,6 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
         p_tipo: tipo,
         p_items: construirItems(tipo, lineas),
         p_bodega_id: bodegaId || null,
-        p_proveedor_id: tipo === 'entrada' ? proveedorId || null : null,
         // Devolución: la base de datos toma la factura electrónica de la venta de origen
         p_referencia: esDevolucion ? null : referencia,
         p_notas: notas,
@@ -590,6 +609,73 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
               )
             )}
 
+            {tipo === 'entrada' && (
+              <FormField
+                label="Descuento del proveedor"
+                error={mostrarErrores ? erroresCabecera.descuento : undefined}
+                hint="Lo que te rebajó en la factura: se reparte entre los costos de los productos"
+              >
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={Number.isFinite(descuento) ? descuento : ''}
+                  onChange={(e) => setDescuento(e.target.valueAsNumber)}
+                  placeholder="0"
+                  className="input"
+                />
+              </FormField>
+            )}
+
+            {tipo === 'entrada' && llevaContabilidad && (
+              // No es un FormField (<label>): tiene varios controles
+              <div className="md:col-span-2">
+                <label className="flex items-center gap-2 py-1 text-sm text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={pagarAhora}
+                    onChange={(e) => setPagarAhora(e.target.checked)}
+                    className="size-4 accent-brand-accent"
+                  />
+                  Registrar también el pago al proveedor
+                </label>
+                {pagarAhora && (
+                  <div className="mt-1 grid gap-2 sm:grid-cols-3">
+                    <SelectorCaja value={cajaPago} onChange={setCajaPago} vacio="¿De qué caja o banco sale?" />
+                    <select
+                      value={metodoPago}
+                      onChange={(e) => setMetodoPago(e.target.value as MetodoPago)}
+                      className="input"
+                      aria-label="Método de pago"
+                    >
+                      {Object.entries(metodosPago).map(([id, label]) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      value={referenciaPago}
+                      onChange={(e) => setReferenciaPago(e.target.value)}
+                      maxLength={100}
+                      placeholder="Nº de transferencia (opcional)"
+                      className="input"
+                      aria-label="Referencia del pago"
+                    />
+                  </div>
+                )}
+                {mostrarErrores && erroresCabecera.pago ? (
+                  <span className="mt-1 block text-xs text-red-400">{erroresCabecera.pago}</span>
+                ) : (
+                  <span className="mt-1 block text-xs text-slate-500">
+                    {pagarAhora
+                      ? `Se paga todo (${formatearPrecio(totalNeto)}) con la fecha de la entrada: la deuda con el proveedor queda en cero.`
+                      : 'Si no, queda por pagar al proveedor y lo pagas después desde la entrada.'}
+                  </span>
+                )}
+              </div>
+            )}
+
             {tipo === 'salida' && (
               // No es un FormField (<label>): tiene botones y un clic en el título los activaría
               <div>
@@ -748,9 +834,23 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
               <span className="block text-xs text-slate-400">Unidades</span>
               <span className="text-lg font-semibold">{totalUnidades}</span>
             </div>
+            {valorDescuento > 0 && (
+              <>
+                <div>
+                  <span className="block text-xs text-slate-400">Subtotal</span>
+                  <span className="text-lg font-semibold">{formatearPrecio(totalValor)}</span>
+                </div>
+                <div>
+                  <span className="block text-xs text-slate-400">Descuento</span>
+                  <span className="text-lg font-semibold text-emerald-400">−{formatearPrecio(valorDescuento)}</span>
+                </div>
+              </>
+            )}
             <div>
-              <span className="block text-xs text-slate-400">{tipo === 'salida' ? 'Total venta' : 'Total costo'}</span>
-              <span className="text-lg font-semibold">{formatearPrecio(totalValor)}</span>
+              <span className="block text-xs text-slate-400">
+                {tipo === 'salida' ? 'Total venta' : tipo === 'entrada' ? 'Total a pagar' : 'Total costo'}
+              </span>
+              <span className="text-lg font-semibold">{formatearPrecio(totalNeto)}</span>
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -783,8 +883,16 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
       >
         <p>
           Se registrarán <strong>{totalUnidades}</strong> unidad(es) de <strong>{lineas.length}</strong> producto(s) por{' '}
-          <strong>{formatearPrecio(totalValor)}</strong>.
+          <strong>{formatearPrecio(totalNeto)}</strong>
+          {valorDescuento > 0 && <> (con el descuento de {formatearPrecio(valorDescuento)} repartido en los costos)</>}.
         </p>
+        {tipo === 'entrada' && (
+          <p className="mt-3">
+            {pagarAhora
+              ? 'Queda pagada: se registra el comprobante de egreso y la deuda con el proveedor queda en cero.'
+              : 'Queda por pagar al proveedor (cuenta por pagar).'}
+          </p>
+        )}
         {tipo === 'salida' && (
           <p className="mt-3">
             Forma de pago:{' '}

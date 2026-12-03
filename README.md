@@ -138,6 +138,14 @@ Las migraciones están en `supabase/migrations/` y se ejecutan **en orden** en S
     los colores nuevos salen como NS-SW-0003-AZU), stock, movimientos, kardex y seriales. Los colores nuevos empiezan
     sin stock, con el costo y el stock mínimo del producto. Solo *admin*. **Ejecútala antes de subir el código.**
 
+29. `0029_descuento_y_pago_entradas.sql`: las entradas (sueltas o recibiendo una orden de compra) se registran con
+    `registrar_entrada()`, que acepta el **descuento del proveedor**: se reparte entre los costos de las líneas en
+    proporción a su valor, así el inventario (1435) y la deuda con el proveedor (2205) quedan por lo que de verdad se
+    paga (`movimientos.descuento` guarda lo descontado). La entrada se puede **pagar** al registrarla o después desde su
+    ficha con `pagar_entrada()`: un comprobante de egreso (CE) a nombre del proveedor enlazado a la entrada
+    (`egresos.movimiento_id`), en uno o varios pagos, hasta lo pendiente. Una entrada con pagos vigentes no se anula.
+    **Ejecútala antes de subir el código:** sin ella no se pueden registrar entradas.
+
 Las migraciones **0025, 0026 y 0027** se ejecutan en orden, después de la 0024.
 
 Reglas clave:
@@ -211,6 +219,7 @@ Si algo falla, desactiva el CAPTCHA en ese mismo panel de Supabase y el login vu
 | Registrar y anular abonos; cambiar la forma de pago de una venta | ✅ | ❌ | ❌ | ❌ |
 | Notas crédito y débito de una venta a crédito | ✅ | ❌ | ❌ | ✅ |
 | Tesorería: cajas y bancos, egresos, traslados y anticipos | ✅ | ❌ | 👁️ (consulta) | ✅ |
+| Pagar una entrada (al registrarla o desde su ficha) | ✅ | ❌ | ❌ | ✅ |
 | Registrar el CUFE de una venta o entrada (corregirlo: solo admin) | ✅ | ✅ | ❌ | ❌ |
 | Anular entradas y ventas (con la clave de anulación) | ✅ | ❌ | ❌ | ❌ |
 | Consultar seriales y garantías; remisiones en PDF | ✅ | ✅ | ✅ | ✅ |
@@ -339,6 +348,9 @@ En producción el hosting ya sirve la app con HTTPS.
 - **Órdenes de compra:** lo que se le pide a cada proveedor, con PDF para enviárselo. *Recibir mercancía* abre una
   entrada con lo pendiente precargado al costo pactado. El botón *Agregar los por reponer* llena la orden con los
   productos en o bajo el mínimo.
+- **Descuento y pago de las entradas:** al registrar una entrada se digita el *descuento del proveedor* (lo que rebajó
+  en la factura frente a la orden) y, si ya se le pagó, se marca *Registrar también el pago* eligiendo la caja o el
+  banco. La ficha de la entrada muestra lo pagado y lo pendiente, y permite registrar pagos parciales.
 - **Importar productos** (Productos → Importar): plantilla descargable, vista previa con los errores de cada fila y
   stock inicial opcional.
 - **Búsqueda global:** `Ctrl + K` (o el botón *Buscar*) encuentra productos, seriales, clientes, proveedores y

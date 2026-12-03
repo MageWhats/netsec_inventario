@@ -232,6 +232,60 @@ export function useRegistrarVenta() {
   })
 }
 
+export type ArgsRegistrarEntrada = Database['public']['Functions']['registrar_entrada']['Args']
+
+/** Entradas (sueltas o recibiendo una orden): con el descuento del proveedor y, si se quiere, pagadas (migración 0029) */
+export function useRegistrarEntrada() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (args: ArgsRegistrarEntrada) => {
+      const { data, error } = await supabase.rpc('registrar_entrada', args)
+      if (error) throw error
+      return data
+    },
+    onSuccess: () =>
+      Promise.all(
+        ['movimientos', 'productos', 'proveedores', 'ordenes-compra', 'contabilidad', 'tesoreria'].map((clave) =>
+          queryClient.invalidateQueries({ queryKey: [clave] }),
+        ),
+      ),
+  })
+}
+
+/** Pagos (egresos) de una entrada: solo para quien ve la contabilidad */
+export function usePagosEntrada(movimientoId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...movimientosKeys.detalle(movimientoId), 'pagos'],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('egresos')
+        .select('id, numero, fecha, valor, metodo, referencia, anulado_at, motivo_anulacion, caja:cuentas_tesoreria(nombre)')
+        .eq('movimiento_id', movimientoId)
+        .order('numero')
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+export type PagoEntrada = NonNullable<ReturnType<typeof usePagosEntrada>['data']>[number]
+
+export function usePagarEntrada() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (args: Database['public']['Functions']['pagar_entrada']['Args']) => {
+      const { data, error } = await supabase.rpc('pagar_entrada', args)
+      if (error) throw error
+      return data
+    },
+    onSuccess: () =>
+      Promise.all(
+        ['movimientos', 'contabilidad', 'tesoreria'].map((clave) => queryClient.invalidateQueries({ queryKey: [clave] })),
+      ),
+  })
+}
+
 /** ¿Hay clave de anulación definida? (false para quien no es admin) */
 export function useHayClaveAnulacion(enabled = true) {
   return useQuery({
