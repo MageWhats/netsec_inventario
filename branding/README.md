@@ -11,6 +11,7 @@ nitidez. Se abren en Illustrator, Inkscape, Figma, Canva, CorelDRAW o en el nave
 | `logo-horizontal-blanco.svg` | Versión horizontal sobre fondos oscuros |
 | `simbolo.svg` | Solo el símbolo: redes sociales, íconos, sellos |
 | `simbolo-plano.svg` | Símbolo sin sombreado 3D (degradado simple): bordado, vinilo de corte, grabado y tamaños muy pequeños |
+| `png/` | Los cuatro logos en **PNG con fondo transparente** y alta resolución, para Word, WhatsApp, Canva o redes |
 | `NetSec_Suministros_logo.svg` | Archivo original recibido (contiene una imagen PNG de 152×161 px) |
 
 `public/brand/eslogan-blanco.svg` es solo el eslogan en blanco (sacado de `logo-blanco.svg`), para la animación
