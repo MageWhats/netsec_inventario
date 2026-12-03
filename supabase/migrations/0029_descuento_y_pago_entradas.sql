@@ -3,11 +3,13 @@
 --
 -- Descuento: lo que el proveedor rebaja en la factura (frente a la orden
 -- de compra o a la lista de precios). Es un descuento comercial, así que
--- baja el costo de la mercancía: se reparte entre las líneas en proporción
--- a su valor y el inventario y la deuda quedan por lo que de verdad se
--- paga:  D 1435 inventario (neto) / C 2205 proveedor (neto).
--- movimientos.descuento guarda lo descontado (el bruto es el costo de las
--- líneas más el descuento).
+-- baja el costo de la mercancía. Puede venir por producto (cada línea con
+-- su "descuento", en valor) y sobre el total (p_descuento), que se reparte
+-- entre las líneas en proporción a lo que valen ya descontadas. El
+-- inventario y la deuda quedan por lo que de verdad se paga:
+--   D 1435 inventario (neto) / C 2205 proveedor (neto).
+-- movimientos.descuento guarda todo lo descontado (el bruto es el costo de
+-- las líneas más el descuento).
 --
 -- Pago: un comprobante de egreso (CE) a nombre del proveedor enlazado a la
 -- entrada: D 2205 proveedor / C caja o banco. Se puede pagar al registrarla
@@ -113,8 +115,9 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------
--- Registrar una entrada (suelta o recibiendo una orden de compra) con su
--- descuento y, si se quiere, pagada de una vez.
+-- Registrar una entrada (suelta o recibiendo una orden de compra) con sus
+-- descuentos y, si se quiere, pagada de una vez.
+--   p_items: como en registrar_movimiento, más "descuento" (valor de la línea)
 --   p_pago: {"cuenta_tesoreria_id": uuid, "metodo": metodo_pago, "referencia": text}
 -- El pago lleva la fecha de la entrada y es por todo su valor.
 -- ---------------------------------------------------------------------
@@ -138,34 +141,69 @@ declare
   v_descuento numeric := round(coalesce(p_descuento, 0), 2);
   v_items     jsonb := p_items;
   v_bruto     numeric;
+  v_neto      numeric;
+  v_con_desc  boolean;
+  v_linea     record;
   v_mov_id    uuid;
 begin
   if v_descuento < 0 then
     raise exception 'El descuento no puede ser negativo';
   end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array' then
+    raise exception 'El movimiento debe tener al menos un producto';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(p_items) e
+    where e ? 'descuento' and (jsonb_typeof(e -> 'descuento') <> 'number' or (e ->> 'descuento')::numeric < 0)
+  ) then
+    raise exception 'El descuento de un producto no puede ser negativo';
+  end if;
+  v_con_desc := v_descuento > 0 or exists (
+    select 1 from jsonb_array_elements(p_items) e where coalesce((e ->> 'descuento')::numeric, 0) > 0
+  );
 
-  if v_descuento > 0 then
-    if p_items is null or jsonb_typeof(p_items) <> 'array' or exists (
+  if v_con_desc then
+    if exists (
       select 1 from jsonb_array_elements(p_items) e where jsonb_typeof(e -> 'costo_unitario') is distinct from 'number'
     ) then
       raise exception 'Para aplicar el descuento indica el costo de cada producto';
     end if;
-    -- Valor de la factura antes del descuento: costo × unidades (los seriales cuentan uno por uno)
-    select sum((e ->> 'costo_unitario')::numeric * case
-      when jsonb_typeof(e -> 'series') = 'array' then jsonb_array_length(e -> 'series')
-      else coalesce((e ->> 'cantidad')::integer, 0)
-    end) into v_bruto
-    from jsonb_array_elements(p_items) e;
-    if v_descuento >= coalesce(v_bruto, 0) then
-      raise exception 'El descuento debe ser menor que el valor de la factura (%)',
-        to_char(coalesce(v_bruto, 0), 'FM999G999G999G990D00');
+
+    -- Cada línea: unidades (los seriales cuentan uno por uno), valor antes y después de su descuento
+    create temp table _lineas_entrada on commit drop as
+    select n, e, u, (e ->> 'costo_unitario')::numeric * u as bruto,
+      round(coalesce((e ->> 'descuento')::numeric, 0), 2) as descuento
+    from (
+      select e, n, case
+        when jsonb_typeof(e -> 'series') = 'array' then jsonb_array_length(e -> 'series')
+        else coalesce((e ->> 'cantidad')::integer, 0)
+      end as u
+      from jsonb_array_elements(p_items) with ordinality as x (e, n)
+    ) l;
+
+    select l.e ->> 'producto_id' as producto_id, l.bruto into v_linea
+    from _lineas_entrada l where l.descuento > l.bruto limit 1;
+    if found then
+      raise exception 'El descuento de "%" supera su valor (%)',
+        (select nombre from public.productos where id = v_linea.producto_id::uuid),
+        to_char(v_linea.bruto, 'FM999G999G999G990D00');
     end if;
-    -- Cada costo baja en la misma proporción
+
+    select sum(bruto), sum(bruto - descuento) into v_bruto, v_neto from _lineas_entrada;
+    if v_descuento > 0 and v_descuento >= v_neto then
+      raise exception 'El descuento debe ser menor que el valor de la factura (%)',
+        to_char(v_neto, 'FM999G999G999G990D00');
+    end if;
+
+    -- Costo de cada línea: su valor con su descuento, menos su parte del descuento global, entre sus unidades
     select jsonb_agg(
-      e || jsonb_build_object('costo_unitario', round((e ->> 'costo_unitario')::numeric * (1 - v_descuento / v_bruto), 2))
+      (e - 'descuento') || case when u > 0 then jsonb_build_object('costo_unitario', round(
+        (bruto - descuento) * (1 - case when v_descuento > 0 then v_descuento / v_neto else 0 end) / u, 2
+      )) else '{}' end
       order by n
     ) into v_items
-    from jsonb_array_elements(p_items) with ordinality as x (e, n);
+    from _lineas_entrada;
+    drop table _lineas_entrada;
   end if;
 
   if p_orden_id is not null then
@@ -181,7 +219,7 @@ begin
   end if;
 
   -- Lo descontado de verdad: al redondear los costos puede diferir en centavos de lo digitado
-  if v_descuento > 0 then
+  if v_con_desc then
     update public.movimientos set descuento = greatest(v_bruto - public._valor_movimiento(v_mov_id), 0)
     where id = v_mov_id;
   end if;

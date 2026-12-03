@@ -163,6 +163,21 @@ export function LineaMovimiento({ tipo, linea, error, onChange, onRemove, devolu
             className={`input mt-1 w-40 ${costoFijo ? 'cursor-not-allowed opacity-60' : ''}`}
           />
         </label>
+        {tipo === 'entrada' && (
+          <label className="block text-xs text-slate-400">
+            Descuento
+            <input
+              type="number"
+              min={0}
+              step="any"
+              value={Number.isFinite(linea.descuento) ? linea.descuento : ''}
+              onChange={(e) => onChange({ descuento: e.target.valueAsNumber })}
+              placeholder="0"
+              title="Lo que el proveedor rebajó en este producto (valor de toda la línea)"
+              className="input mt-1 w-36"
+            />
+          </label>
+        )}
         <div className="ml-auto text-right text-sm">
           <span className="block text-xs text-slate-400">Subtotal</span>
           <span className="font-semibold">{formatearPrecio(subtotalLinea(linea))}</span>

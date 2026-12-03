@@ -22,6 +22,8 @@ export interface Linea {
   estadoDestino: EstadoUnidad
   /** Costo unitario (entradas y ajustes) o precio de venta (salidas) */
   valorUnitario: number
+  /** Entradas: descuento del proveedor en esta línea, en valor (NaN si el campo está vacío) */
+  descuento: number
 }
 
 export const ESTADOS_AJUSTE_SALIDA: EstadoUnidad[] = ['danada', 'en_garantia', 'baja']
@@ -42,6 +44,7 @@ export function nuevaLinea(producto: Producto, tipo: TipoMovimiento, verCostos =
     series: [],
     unidadIds: [],
     estadoDestino: 'danada',
+    descuento: NaN,
     valorUnitario: usaPrecioVenta(tipo) ? producto.precio_venta : verCostos ? producto.precio_costo : NaN,
   }
 }
@@ -51,8 +54,14 @@ export function unidadesLinea(linea: Linea): number {
   return Number.isFinite(linea.cantidad) ? linea.cantidad : 0
 }
 
-export const subtotalLinea = (linea: Linea) =>
+/** Valor de la línea antes de su descuento */
+export const brutoLinea = (linea: Linea) =>
   unidadesLinea(linea) * (Number.isFinite(linea.valorUnitario) ? linea.valorUnitario : 0)
+
+export const descuentoLinea = (linea: Linea) => (Number.isFinite(linea.descuento) ? linea.descuento : 0)
+
+/** Valor de la línea con su descuento */
+export const subtotalLinea = (linea: Linea) => brutoLinea(linea) - descuentoLinea(linea)
 
 const REGEX_MAC = /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/
 
@@ -91,6 +100,10 @@ export function validarLineas(tipo: TipoMovimiento, lineas: Linea[]): Map<string
       errores.set(l.key, 'La cantidad debe ser un número entero mayor que cero.')
     } else if (!esEntrada && l.cantidad > l.producto.stock) {
       errores.set(l.key, `Stock insuficiente de ${nombre}: hay ${l.producto.stock}.`)
+    } else if (descuentoLinea(l) < 0) {
+      errores.set(l.key, 'El descuento no puede ser negativo.')
+    } else if (descuentoLinea(l) > brutoLinea(l)) {
+      errores.set(l.key, 'El descuento no puede superar el valor del producto.')
     }
   }
   return errores
@@ -102,6 +115,7 @@ export function construirItems(tipo: TipoMovimiento, lineas: Linea[]): Json {
   return lineas.map((l) => ({
     producto_id: l.producto.id,
     [campoValor]: l.valorUnitario,
+    ...(tipo === 'entrada' && descuentoLinea(l) > 0 && { descuento: descuentoLinea(l) }),
     ...(l.producto.es_serializado
       ? {
           series: l.series.map((s) => ({ numero_serie: s.numero_serie, mac: s.mac || null })),

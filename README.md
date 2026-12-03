@@ -139,8 +139,8 @@ Las migraciones están en `supabase/migrations/` y se ejecutan **en orden** en S
     sin stock, con el costo y el stock mínimo del producto. Solo *admin*. **Ejecútala antes de subir el código.**
 
 29. `0029_descuento_y_pago_entradas.sql`: las entradas (sueltas o recibiendo una orden de compra) se registran con
-    `registrar_entrada()`, que acepta el **descuento del proveedor**: se reparte entre los costos de las líneas en
-    proporción a su valor, así el inventario (1435) y la deuda con el proveedor (2205) quedan por lo que de verdad se
+    `registrar_entrada()`, que acepta el **descuento del proveedor** por producto (cada línea con su `descuento`) y
+    sobre el total, que se reparte entre las líneas en proporción a su valor ya descontado. Así el inventario (1435) y la deuda con el proveedor (2205) quedan por lo que de verdad se
     paga (`movimientos.descuento` guarda lo descontado). La entrada se puede **pagar** al registrarla o después desde su
     ficha con `pagar_entrada()`: un comprobante de egreso (CE) a nombre del proveedor enlazado a la entrada
     (`egresos.movimiento_id`), en uno o varios pagos, hasta lo pendiente. Una entrada con pagos vigentes no se anula.
@@ -348,8 +348,8 @@ En producción el hosting ya sirve la app con HTTPS.
 - **Órdenes de compra:** lo que se le pide a cada proveedor, con PDF para enviárselo. *Recibir mercancía* abre una
   entrada con lo pendiente precargado al costo pactado. El botón *Agregar los por reponer* llena la orden con los
   productos en o bajo el mínimo.
-- **Descuento y pago de las entradas:** al registrar una entrada se digita el *descuento del proveedor* (lo que rebajó
-  en la factura frente a la orden) y, si ya se le pagó, se marca *Registrar también el pago* eligiendo la caja o el
+- **Descuento y pago de las entradas:** al registrar una entrada se digita el descuento del proveedor (lo que rebajó
+  en la factura frente a la orden): el de cada producto en su línea y el general en *Descuento del proveedor*. Y, si ya se le pagó, se marca *Registrar también el pago* eligiendo la caja o el
   banco. La ficha de la entrada muestra lo pagado y lo pendiente, y permite registrar pagos parciales.
 - **Importar productos** (Productos → Importar): plantilla descargable, vista previa con los errores de cada fila y
   stock inicial opcional.

@@ -35,6 +35,7 @@ import { LineaMovimiento } from './components/LineaMovimiento'
 import { TipoMovimientoBadge } from './components/MovimientosTabla'
 import {
   ahoraLocal,
+  brutoLinea,
   construirItems,
   destinoPorMotivo,
   nuevaLinea,
@@ -272,9 +273,12 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
   const totalValor = lineas.reduce((s, l) => s + subtotalLinea(l), 0)
   const valorDescuento = tipo === 'entrada' && Number.isFinite(descuento) ? descuento : 0
   const totalNeto = totalValor - valorDescuento
+  // Descuentos por producto más el global, frente al valor de la factura sin descuentos
+  const totalBruto = lineas.reduce((s, l) => s + brutoLinea(l), 0)
+  const descuentoTotal = totalBruto - totalNeto
   if (valorDescuento < 0) erroresCabecera.descuento = 'El descuento no puede ser negativo.'
   else if (valorDescuento > 0 && valorDescuento >= totalValor) {
-    erroresCabecera.descuento = 'El descuento debe ser menor que el valor de los productos.'
+    erroresCabecera.descuento = 'El descuento debe ser menor que el valor de los productos (ya con sus descuentos).'
   }
   if (tipo === 'entrada' && pagarAhora && !cajaPago) erroresCabecera.pago = 'Elige de qué caja o banco sale el pago.'
   const esValido = erroresLineas.size === 0 && Object.keys(erroresCabecera).length === 0
@@ -613,7 +617,7 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
               <FormField
                 label="Descuento del proveedor"
                 error={mostrarErrores ? erroresCabecera.descuento : undefined}
-                hint="Lo que te rebajó en la factura: se reparte entre los costos de los productos"
+                hint="Sobre el total de la factura: se reparte entre los productos. El de un solo producto va en su línea"
               >
                 <input
                   type="number"
@@ -834,15 +838,15 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
               <span className="block text-xs text-slate-400">Unidades</span>
               <span className="text-lg font-semibold">{totalUnidades}</span>
             </div>
-            {valorDescuento > 0 && (
+            {descuentoTotal > 0 && (
               <>
                 <div>
                   <span className="block text-xs text-slate-400">Subtotal</span>
-                  <span className="text-lg font-semibold">{formatearPrecio(totalValor)}</span>
+                  <span className="text-lg font-semibold">{formatearPrecio(totalBruto)}</span>
                 </div>
                 <div>
-                  <span className="block text-xs text-slate-400">Descuento</span>
-                  <span className="text-lg font-semibold text-emerald-400">−{formatearPrecio(valorDescuento)}</span>
+                  <span className="block text-xs text-slate-400">Descuentos</span>
+                  <span className="text-lg font-semibold text-emerald-400">−{formatearPrecio(descuentoTotal)}</span>
                 </div>
               </>
             )}
@@ -884,7 +888,7 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
         <p>
           Se registrarán <strong>{totalUnidades}</strong> unidad(es) de <strong>{lineas.length}</strong> producto(s) por{' '}
           <strong>{formatearPrecio(totalNeto)}</strong>
-          {valorDescuento > 0 && <> (con el descuento de {formatearPrecio(valorDescuento)} repartido en los costos)</>}.
+          {descuentoTotal > 0 && <> (con {formatearPrecio(descuentoTotal)} de descuentos ya aplicados a los costos)</>}.
         </p>
         {tipo === 'entrada' && (
           <p className="mt-3">

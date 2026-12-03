@@ -93,6 +93,37 @@ describe('descuento en la entrada', () => {
     ).toMatch(/costo de cada producto/)
   })
 
+  it('descuento por producto y, sobre lo que queda, el global', async () => {
+    // Switch: 4 × 50.000 − 20.000 = 180.000; cámara: 1 × 200.000 − 0 = 200.000 → 380.000, menos 38.000 (10 %)
+    const id = await entrada({
+      p_proveedor_id: proveedor,
+      p_items: [
+        { producto_id: switchId, cantidad: 4, costo_unitario: 50_000, descuento: 20_000 },
+        { producto_id: camara, costo_unitario: 200_000, series: [{ numero_serie: 'CAM-L1' }] },
+      ],
+      p_descuento: 38_000,
+    })
+    expect(await lineasMI(id)).toEqual([
+      ['1435', 342_000, 0],
+      ['2205', 0, 342_000],
+    ])
+    const { rows: costos } = await db.query<{ costo_unitario: string }>(
+      'select costo_unitario from public.movimiento_items where movimiento_id = $1 order by costo_unitario',
+      [id],
+    )
+    expect(costos.map((c) => Number(c.costo_unitario))).toEqual([40_500, 180_000])
+    const { descuento } = await unaComo<{ descuento: string }>(db, 'admin', 'select descuento from public.movimientos where id = $1', [id])
+    expect(Number(descuento)).toBe(58_000)
+    expect(
+      await error(
+        entrada({
+          p_proveedor_id: proveedor,
+          p_items: [{ producto_id: switchId, cantidad: 1, costo_unitario: 1000, descuento: 1500 }],
+        }),
+      ),
+    ).toMatch(/supera su valor/)
+  })
+
   it('también al recibir una orden de compra', async () => {
     const { id: orden } = await unaComo<{ id: string }>(
       db,
