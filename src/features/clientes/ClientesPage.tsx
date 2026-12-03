@@ -3,15 +3,19 @@ import { useDeferredValue, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { LoadingBlock } from '@/components/ui/LoadingBlock'
+import { MenuExportar } from '@/components/ui/MenuExportar'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
 import { usePermisos } from '@/features/auth/permisos'
 import { mensajeError } from '@/lib/errores'
 import { useCambiarActivoCliente, useClientes, type Cliente } from './api'
 import { ClienteFormModal } from './components/ClienteFormModal'
+import { documentoClientes } from './exportar'
 import { etiquetaDocumento } from './schema'
 
 type FiltroEstado = 'activos' | 'inactivos' | 'todos'
+
+const ESTADOS: Record<FiltroEstado, string | null> = { activos: 'Solo activos', inactivos: 'Solo inactivos', todos: null }
 
 export function ClientesPage() {
   const navigate = useNavigate()
@@ -53,12 +57,23 @@ export function ClientesPage() {
         title="Clientes"
         description="Personas y empresas a las que se despacha mercancía"
         actions={
-          esAdmin && (
-            <button onClick={() => abrirFormulario(null)} className="btn btn-primary">
-              <Plus className="size-4" />
-              Nuevo cliente
-            </button>
-          )
+          <div className="flex gap-2">
+            <MenuExportar
+              disabled={filtrados.length === 0}
+              documento={() =>
+                documentoClientes(
+                  filtrados,
+                  [ESTADOS[estado], busqueda.trim() && `Búsqueda: «${busqueda.trim()}»`],
+                )
+              }
+            />
+            {esAdmin && (
+              <button onClick={() => abrirFormulario(null)} className="btn btn-primary">
+                <Plus className="size-4" />
+                Nuevo cliente
+              </button>
+            )}
+          </div>
         }
       />
 

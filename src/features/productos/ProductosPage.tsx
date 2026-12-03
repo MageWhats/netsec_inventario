@@ -16,6 +16,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { BotonEscanear, type ResultadoEscaneo } from '@/components/ui/Escaner'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
+import { MenuExportar } from '@/components/ui/MenuExportar'
 import { usePermisos } from '@/features/auth/permisos'
 import { formatearPrecio } from '@/lib/format'
 import { useBusquedaSerie, useCategorias, useProductos, type Producto } from './api'
@@ -24,8 +25,11 @@ import { ConfirmarActivoModal } from './components/ConfirmarActivoModal'
 import { ProductoFormModal } from './components/ProductoFormModal'
 import { StockBadge, TipoControlBadge } from './components/badges'
 import { MiniaturaProducto } from './components/FotoProducto'
+import { documentoProductos } from './exportar'
 
 type FiltroEstado = 'activos' | 'inactivos' | 'todos'
+
+const ESTADOS: Record<FiltroEstado, string | null> = { activos: 'Solo activos', inactivos: 'Solo inactivos', todos: null }
 
 /** Una fila de la lista: un producto suelto o un producto con colores (sus colores van debajo) */
 type Fila =
@@ -112,7 +116,7 @@ export function ProductosPage() {
     setFormAbierto(true)
   }
 
-  const { esAdmin } = usePermisos()
+  const { esAdmin, verCostos } = usePermisos()
   const [agregandoColor, setAgregandoColor] = useState<Producto | null>(null)
 
   function abrirEdicion(producto: Producto) {
@@ -126,18 +130,31 @@ export function ProductosPage() {
         title="Productos"
         description="Catálogo de productos de consumo y de redes y seguridad"
         actions={
-          esAdmin && (
-            <div className="flex gap-2">
-              <Link to="/productos/importar" className="btn btn-secondary">
-                <FileSpreadsheet className="size-4" />
-                Importar
-              </Link>
-              <button onClick={abrirNuevo} className="btn btn-primary">
-                <Plus className="size-4" />
-                Nuevo producto
-              </button>
-            </div>
-          )
+          <div className="flex flex-wrap gap-2">
+            <MenuExportar
+              disabled={filtrados.length === 0}
+              documento={() =>
+                documentoProductos(filtrados, verCostos, [
+                  ESTADOS[estado],
+                  categoriaId && `Categoría: ${categorias.find((c) => c.id === categoriaId)?.nombre ?? ''}`,
+                  soloStockBajo && 'Solo stock bajo',
+                  busqueda.trim() && `Búsqueda: «${busqueda.trim()}»`,
+                ])
+              }
+            />
+            {esAdmin && (
+              <>
+                <Link to="/productos/importar" className="btn btn-secondary">
+                  <FileSpreadsheet className="size-4" />
+                  Importar
+                </Link>
+                <button onClick={abrirNuevo} className="btn btn-primary">
+                  <Plus className="size-4" />
+                  Nuevo producto
+                </button>
+              </>
+            )}
+          </div>
         }
       />
 

@@ -3,14 +3,18 @@ import { useDeferredValue, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { LoadingBlock } from '@/components/ui/LoadingBlock'
+import { MenuExportar } from '@/components/ui/MenuExportar'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
 import { usePermisos } from '@/features/auth/permisos'
 import { mensajeError } from '@/lib/errores'
 import { useCambiarActivoProveedor, useProveedores, type Proveedor } from './api'
 import { ProveedorFormModal } from './components/ProveedorFormModal'
+import { documentoProveedores } from './exportar'
 
 type FiltroEstado = 'activos' | 'inactivos' | 'todos'
+
+const ESTADOS: Record<FiltroEstado, string | null> = { activos: 'Solo activos', inactivos: 'Solo inactivos', todos: null }
 
 export function ProveedoresPage() {
   const navigate = useNavigate()
@@ -52,12 +56,23 @@ export function ProveedoresPage() {
         title="Proveedores"
         description="Empresas a las que se compra mercancía"
         actions={
-          esAdmin && (
-            <button onClick={() => abrirFormulario(null)} className="btn btn-primary">
-              <Plus className="size-4" />
-              Nuevo proveedor
-            </button>
-          )
+          <div className="flex gap-2">
+            <MenuExportar
+              disabled={filtrados.length === 0}
+              documento={() =>
+                documentoProveedores(
+                  filtrados,
+                  [ESTADOS[estado], busqueda.trim() && `Búsqueda: «${busqueda.trim()}»`],
+                )
+              }
+            />
+            {esAdmin && (
+              <button onClick={() => abrirFormulario(null)} className="btn btn-primary">
+                <Plus className="size-4" />
+                Nuevo proveedor
+              </button>
+            )}
+          </div>
         }
       />
 
