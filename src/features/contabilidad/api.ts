@@ -38,6 +38,21 @@ export const TIPOS_COMPROBANTE: Record<string, string> = {
   CI: 'Cierre del ejercicio',
 }
 
+/** Dónde se registra cada tipo automático: la app crea su comprobante al guardar el documento */
+export const ORIGEN_TIPOS: Record<string, { donde: string; ruta: string }> = {
+  MI: { donde: 'Movimientos: entradas, ventas y ajustes', ruta: '/movimientos' },
+  RC: { donde: 'Cartera: abono a una venta a crédito', ruta: '/cartera' },
+  NC: { donde: 'Cartera: abre la venta a crédito → Nota crédito', ruta: '/cartera' },
+  ND: { donde: 'Cartera: abre la venta a crédito → Nota débito', ruta: '/cartera' },
+  CF: { donde: 'Cartera: cambiar la forma de pago de una venta', ruta: '/cartera' },
+  CE: { donde: 'Tesorería → Egresos', ruta: '/tesoreria?t=egresos' },
+  TR: { donde: 'Tesorería → Traslados', ruta: '/tesoreria?t=traslados' },
+  RA: { donde: 'Tesorería → Anticipos', ruta: '/tesoreria?t=anticipos' },
+  GA: { donde: 'Tesorería → Gastos', ruta: '/tesoreria?t=gastos' },
+  DP: { donde: 'Contabilidad → Activos fijos', ruta: '/contabilidad?t=activos' },
+  CI: { donde: 'Contabilidad → Periodos: cierre del ejercicio', ruta: '/contabilidad?t=periodos' },
+}
+
 export const NIVELES: Record<number, string> = {
   1: 'Clase',
   2: 'Grupo',
@@ -82,6 +97,7 @@ export const formatearDia = (iso: string) =>
 export const contabilidadKeys = {
   all: ['contabilidad'] as const,
   configuracion: () => [...contabilidadKeys.all, 'configuracion'] as const,
+  tipos: () => [...contabilidadKeys.all, 'tipos'] as const,
   cuentas: () => [...contabilidadKeys.all, 'cuentas'] as const,
   terceros: () => [...contabilidadKeys.all, 'terceros'] as const,
   parametros: () => [...contabilidadKeys.all, 'parametros'] as const,
@@ -156,6 +172,19 @@ export function useConfiguracionContable() {
       if (error) throw error
       return data
     },
+  })
+}
+
+/** Los tipos de comprobante de la base: manuales (CC, SI) y los que generan los documentos */
+export function useTiposComprobante() {
+  return useQuery({
+    queryKey: contabilidadKeys.tipos(),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('tipos_comprobante').select('*').order('codigo')
+      if (error) throw error
+      return data
+    },
+    staleTime: Infinity,
   })
 }
 

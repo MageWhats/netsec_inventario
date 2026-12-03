@@ -13,6 +13,7 @@ import {
   formatearDia,
   formatearValor,
   useComprobantes,
+  useTiposComprobante,
   type ComprobanteConLineas,
 } from '../api'
 import { nombreTercero, type LineaAsiento } from './columnasLineas'
@@ -37,6 +38,11 @@ export function TabDiario() {
   const { llevaContabilidad } = usePermisos()
   const [rango, setRango] = useState<Rango>(rangoEsteMes)
   const [tipo, setTipo] = useState('')
+  const { data: tipos } = useTiposComprobante()
+  const nombresTipos = useMemo(
+    () => (tipos ? Object.fromEntries(tipos.map((t) => [t.codigo, t.nombre])) : TIPOS_COMPROBANTE),
+    [tipos],
+  )
   const { data, isLoading, error } = useComprobantes({ ...rango, tipo })
   const comprobantes = useMemo(() => data?.comprobantes ?? [], [data])
   const filas = useMemo<FilaDiario[]>(
@@ -47,7 +53,7 @@ export function TabDiario() {
   return (
     <Reporte
       titulo="Libro diario"
-      subtitulo={`${describirRango(rango)}${tipo ? ` · ${TIPOS_COMPROBANTE[tipo]}` : ''}`}
+      subtitulo={`${describirRango(rango)}${tipo ? ` · ${nombresTipos[tipo] ?? tipo}` : ''}`}
       cargando={isLoading}
       error={error}
       puedeExportar={filas.length > 0}
@@ -63,9 +69,9 @@ export function TabDiario() {
             Tipo
             <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="input mt-1 w-48">
               <option value="">Todos</option>
-              {Object.entries(TIPOS_COMPROBANTE).map(([id, label]) => (
+              {Object.entries(nombresTipos).map(([id, label]) => (
                 <option key={id} value={id}>
-                  {label}
+                  {id} · {label}
                 </option>
               ))}
             </select>

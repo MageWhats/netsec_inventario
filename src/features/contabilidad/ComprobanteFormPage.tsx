@@ -1,4 +1,4 @@
-import { CheckCircle2, Loader2, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Info, Loader2, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { FormField } from '@/components/ui/FormField'
@@ -7,6 +7,8 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { mensajeError } from '@/lib/errores'
 import { fechaIso } from '@/lib/exportar'
 import {
+  ORIGEN_TIPOS,
+  TIPOS_COMPROBANTE,
   TIPOS_MANUALES,
   formatearDia,
   formatearValor,
@@ -14,6 +16,7 @@ import {
   useCuentas,
   useOpcionesTercero,
   useRegistrarComprobante,
+  useTiposComprobante,
   type Cuenta,
   type LineaComprobante,
   type OpcionTercero,
@@ -60,8 +63,15 @@ export function ComprobanteFormPage() {
   const cuentas = useCuentas()
   const terceros = useOpcionesTercero()
   const registrar = useRegistrarComprobante()
+  const tipos = useTiposComprobante()
 
   const [tipo, setTipo] = useState<TipoManual>(params.get('tipo') === 'SI' ? 'SI' : 'CC')
+  /** Un tipo que genera la app: en vez del formulario se muestra dónde se registra */
+  const [automatico, setAutomatico] = useState<string | null>(null)
+  // Mientras carga (o si falla) se usa la lista conocida, para no dejar el selector vacío
+  const listaTipos =
+    tipos.data ??
+    Object.entries(TIPOS_COMPROBANTE).map(([codigo, nombre]) => ({ codigo, nombre, manual: codigo in TIPOS_MANUALES }))
   const [fecha, setFecha] = useState(() => fechaIso(new Date()))
   const [descripcion, setDescripcion] = useState(tipo === 'SI' ? 'Saldos iniciales de la contabilidad' : '')
   const [lineas, setLineas] = useState<Linea[]>(() => [lineaVacia(), lineaVacia()])
@@ -140,47 +150,71 @@ export function ComprobanteFormPage() {
         <div className="grid gap-4 rounded-2xl border border-brand-border bg-brand-card p-4 sm:grid-cols-3">
           <FormField label="Tipo *">
             <select
-              value={tipo}
+              value={automatico ?? tipo}
               onChange={(e) => {
-                const nuevo = e.target.value as TipoManual
-                setTipo(nuevo)
+                const nuevo = e.target.value
+                if (!(nuevo in TIPOS_MANUALES)) {
+                  setAutomatico(nuevo)
+                  return
+                }
+                setAutomatico(null)
+                setTipo(nuevo as TipoManual)
                 if (nuevo === 'SI' && !descripcion) setDescripcion('Saldos iniciales de la contabilidad')
               }}
               className="input"
             >
-              {Object.entries(TIPOS_MANUALES).map(([id, label]) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
+              <optgroup label="Se registran aquí">
+                {listaTipos
+                  .filter((t) => t.manual)
+                  .map((t) => (
+                    <option key={t.codigo} value={t.codigo}>
+                      {t.codigo} · {t.nombre}
+                    </option>
+                  ))}
+              </optgroup>
+              <optgroup label="Los genera la app desde su módulo">
+                {listaTipos
+                  .filter((t) => !t.manual)
+                  .map((t) => (
+                    <option key={t.codigo} value={t.codigo}>
+                      {t.codigo} · {t.nombre}
+                    </option>
+                  ))}
+              </optgroup>
             </select>
           </FormField>
-          <FormField
-            label="Fecha *"
-            error={intento ? errorFecha : undefined}
-            hint={tipo === 'SI' ? 'Los saldos iniciales van con la fecha de arranque' : undefined}
-          >
-            <input
-              type="date"
-              value={fechaEfectiva}
-              min={inicio}
-              disabled={tipo === 'SI'}
-              onChange={(e) => setFecha(e.target.value)}
-              className="input"
-            />
-          </FormField>
-          <FormField label="Descripción *" error={intento ? errorDescripcion : undefined}>
-            <input
-              value={descripcion}
-              onChange={(e) => setDescripcion(e.target.value)}
-              maxLength={300}
-              placeholder="Depreciación de septiembre, causación del arriendo…"
-              className="input"
-            />
-          </FormField>
+          {automatico ? (
+            <TipoAutomatico codigo={automatico} nombre={listaTipos.find((t) => t.codigo === automatico)?.nombre} />
+          ) : (
+            <>
+              <FormField
+                label="Fecha *"
+                error={intento ? errorFecha : undefined}
+                hint={tipo === 'SI' ? 'Los saldos iniciales van con la fecha de arranque' : undefined}
+              >
+                <input
+                  type="date"
+                  value={fechaEfectiva}
+                  min={inicio}
+                  disabled={tipo === 'SI'}
+                  onChange={(e) => setFecha(e.target.value)}
+                  className="input"
+                />
+              </FormField>
+              <FormField label="Descripción *" error={intento ? errorDescripcion : undefined}>
+                <input
+                  value={descripcion}
+                  onChange={(e) => setDescripcion(e.target.value)}
+                  maxLength={300}
+                  placeholder="Depreciación de septiembre, causación del arriendo…"
+                  className="input"
+                />
+              </FormField>
+            </>
+          )}
         </div>
 
-        <div className="space-y-3">
+        <div hidden={Boolean(automatico)} className="space-y-3">
           {lineas.map((l, i) => {
             const cuenta = porCodigo.get(l.cuenta)
             const error = intento ? errores[i] : undefined
@@ -267,7 +301,7 @@ export function ComprobanteFormPage() {
           </button>
         </div>
 
-        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand-border bg-brand-card p-4">
+        <div hidden={Boolean(automatico)} className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand-border bg-brand-card p-4">
           <div className="flex flex-wrap gap-6 text-sm">
             <p>
               <span className="text-slate-400">Débitos </span>
@@ -308,5 +342,30 @@ export function ComprobanteFormPage() {
         </div>
       </form>
     </>
+  )
+}
+
+/** Un tipo automático no se registra a mano: se explica dónde nace y se enlaza a ese módulo */
+function TipoAutomatico({ codigo, nombre }: { codigo: string; nombre?: string }) {
+  const origen = ORIGEN_TIPOS[codigo]
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-brand-accent/30 bg-brand-accent/10 p-4 text-sm sm:col-span-2">
+      <p className="flex gap-2">
+        <Info className="mt-0.5 size-4 shrink-0 text-brand-cyan" />
+        <span>
+          <strong>
+            {codigo} · {nombre ?? codigo}
+          </strong>{' '}
+          lo genera la app sola al registrar el documento, para que la contabilidad cuadre con cartera, tesorería e
+          inventario.{origen && <> Se hace en <strong>{origen.donde}</strong>.</>}
+        </span>
+      </p>
+      {origen && (
+        <Link to={origen.ruta} className="btn btn-secondary self-start">
+          Ir a registrarlo
+          <ArrowRight className="size-4" />
+        </Link>
+      )}
+    </div>
   )
 }
