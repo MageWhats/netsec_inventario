@@ -5,6 +5,7 @@ import { Combobox } from '@/components/ui/Combobox'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { BotonEscanear, type ResultadoEscaneo } from '@/components/ui/Escaner'
 import { FormField } from '@/components/ui/FormField'
+import { LoadingBlock } from '@/components/ui/LoadingBlock'
 import { SinPermiso } from '@/features/auth/ProtectedRoute'
 import { usePermisos } from '@/features/auth/permisos'
 import { ClienteFormModal } from '@/features/clientes/components/ClienteFormModal'
@@ -24,11 +25,14 @@ import { formatearFecha, formatearPrecio } from '@/lib/format'
 import { formatearFechaCorta } from '@/lib/garantia'
 import {
   useBodegas,
+  useEditarEntrada,
+  useEntradaDescuentos,
   useMovimiento,
   useRegistrarEntrada,
   useRegistrarMovimiento,
   useRegistrarVenta,
   useSalidasParaDevolucion,
+  type MovimientoDetalle,
   type SalidaDevolucion,
 } from './api'
 import { LineaMovimiento } from './components/LineaMovimiento'
@@ -65,6 +69,61 @@ export function NuevoMovimientoPage() {
   return <NuevoMovimientoForm key={tipo} tipo={tipo} />
 }
 
+/** Editar una entrada sobre la misma entrada (conserva su número): el formulario de entrada con todo precargado */
+export function EditarEntradaPage() {
+  const { id = '' } = useParams()
+  const { data: movimiento, isLoading, error } = useMovimiento(id)
+  const descuentos = useEntradaDescuentos(id, Boolean(movimiento))
+
+  if (isLoading) return <LoadingBlock />
+  if (error || !movimiento) {
+    return (
+      <p className="p-10 text-center text-slate-400">
+        {error ? `Error al cargar la entrada: ${mensajeError(error)}` : 'La entrada no existe.'}
+      </p>
+    )
+  }
+  if (movimiento.tipo !== 'entrada' || movimiento.anulado_at) return <Navigate to={`/movimientos/${id}`} replace />
+  if (descuentos.isPending) return <LoadingBlock />
+  return <NuevoMovimientoForm tipo="entrada" edicion={{ movimiento, detalle: descuentos.data ?? null }} />
+}
+
+interface Edicion {
+  movimiento: MovimientoDetalle
+  /** Costo de factura y descuento de cada producto, y el global (null si no tuvo descuentos) */
+  detalle: { global: number; productos: Record<string, { costo_unitario: number; descuento: number }> } | null
+}
+
+/** Fecha guardada (ISO) en el formato de <input type="datetime-local"> */
+function fechaLocal(iso: string): string {
+  const d = new Date(iso)
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset())
+  return d.toISOString().slice(0, 16)
+}
+
+/** Las líneas de una entrada registrada, una por producto (los seriales juntos) */
+function lineasDeEntrada({ movimiento, detalle }: Edicion, productos: Producto[], verCostos: boolean): Linea[] {
+  const porProducto = new Map<string, Linea>()
+  for (const i of movimiento.items) {
+    const p = productos.find((x) => x.id === i.producto.id)
+    if (!p) continue
+    let l = porProducto.get(p.id)
+    if (!l) {
+      const digitado = detalle?.productos[p.id]
+      l = {
+        ...nuevaLinea(p, 'entrada', verCostos),
+        cantidad: 0,
+        valorUnitario: digitado?.costo_unitario ?? i.costo_unitario ?? Number.NaN,
+        descuento: digitado?.descuento || Number.NaN,
+      }
+      porProducto.set(p.id, l)
+    }
+    if (i.unidad) l.series.push({ numero_serie: i.unidad.numero_serie, mac: i.unidad.mac ?? '' })
+    else l.cantidad += i.cantidad
+  }
+  return [...porProducto.values()]
+}
+
 const buscarProducto = (p: Producto, t: string) =>
   [p.sku, p.nombre, p.marca, p.modelo, p.codigo_barras].some((v) => v?.toLowerCase().includes(t))
 const productoExacto = (items: Producto[], texto: string) =>
@@ -76,7 +135,7 @@ const buscarProveedor = (p: Proveedor, t: string) =>
 const buscarSalida = (s: SalidaDevolucion, t: string) =>
   [formatearNumero(s), s.cliente_nombre, s.referencia].some((v) => v?.toLowerCase().includes(t))
 
-function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
+function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?: Edicion }) {
   const info = tiposMovimiento[tipo]
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -87,36 +146,48 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
   const { data: bodegas = [] } = useBodegas()
   const registrarMovimiento = useRegistrarMovimiento()
   const registrarEntrada = useRegistrarEntrada()
+  const editarEntrada = useEditarEntrada()
+  const editando = edicion?.movimiento
   const { esAdmin, verCostos, llevaContabilidad } = usePermisos()
 
   // Recepción de una orden de compra (?orden=): proveedor fijo y solo los productos pendientes de la orden
-  const ordenId = tipo === 'entrada' ? params.get('orden') : null
+  const ordenId = editando ? editando.orden_compra_id : tipo === 'entrada' ? params.get('orden') : null
   const { data: orden } = useOrden(ordenId ?? '')
+  // Al editar, lo que recibió esta misma entrada vuelve a estar disponible
+  const recibidoAqui = new Map<string, number>()
+  for (const i of editando?.items ?? []) recibidoAqui.set(i.producto.id, (recibidoAqui.get(i.producto.id) ?? 0) + i.cantidad)
   const pendientesOrden = new Map(
     (ordenId ? (orden?.items ?? []) : [])
-      .filter((i) => i.recibido < i.cantidad)
-      .map((i) => [i.producto_id, { pendiente: i.cantidad - i.recibido, costo: i.costo_unitario }]),
+      .map((i) => ({ ...i, pendiente: i.cantidad - i.recibido + (recibidoAqui.get(i.producto_id) ?? 0) }))
+      .filter((i) => i.pendiente > 0)
+      .map((i) => [i.producto_id, { pendiente: i.pendiente, costo: i.costo_unitario }]),
   )
   const registrarVenta = useRegistrarVenta()
-  const registrar = tipo === 'entrada' ? registrarEntrada : tipo === 'salida' ? registrarVenta : registrarMovimiento
+  const registrar = editando
+    ? editarEntrada
+    : tipo === 'entrada'
+      ? registrarEntrada
+      : tipo === 'salida'
+        ? registrarVenta
+        : registrarMovimiento
 
   // Venta desde una cotización (?cotizacion=): se precargan el cliente, los productos y los precios cotizados
   const cotizacionId = tipo === 'salida' ? params.get('cotizacion') : null
   const { data: cotizacion } = useCotizacion(cotizacionId ?? '')
 
-  const [fecha, setFecha] = useState(ahoraLocal)
+  const [fecha, setFecha] = useState(() => (editando ? fechaLocal(editando.fecha) : ahoraLocal()))
   // Salidas: forma de pago. A crédito, la fecha límite es la de la venta más el plazo
   const [credito, setCredito] = useState(false)
   const [plazo, setPlazo] = useState(30)
-  const [bodegaId, setBodegaId] = useState('')
+  const [bodegaId, setBodegaId] = useState(editando?.bodega_id ?? '')
   const [clienteId, setClienteId] = useState(params.get('cliente') ?? '')
-  const [proveedorId, setProveedorId] = useState(params.get('proveedor') ?? '')
-  const [referencia, setReferencia] = useState('')
+  const [proveedorId, setProveedorId] = useState(editando ? (editando.proveedor_id ?? '') : (params.get('proveedor') ?? ''))
+  const [referencia, setReferencia] = useState(editando?.referencia ?? '')
   /** Salidas: la referencia solo se usa para el número de la factura electrónica, si la hay */
   const [conFactura, setConFactura] = useState(false)
-  const [notas, setNotas] = useState('')
+  const [notas, setNotas] = useState(editando?.notas ?? '')
   // Entradas: descuento que hizo el proveedor en la factura y, opcionalmente, el pago en el mismo paso
-  const [descuento, setDescuento] = useState(Number.NaN)
+  const [descuento, setDescuento] = useState(edicion?.detalle?.global || Number.NaN)
   const [pagarAhora, setPagarAhora] = useState(false)
   const [cajaPago, setCajaPago] = useState('')
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('transferencia')
@@ -142,7 +213,7 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
   const [modalTercero, setModalTercero] = useState(false)
 
   // Orden de compra: se precargan el proveedor y lo pendiente, al costo pactado (una sola vez)
-  const [ordenPrecargada, setOrdenPrecargada] = useState(false)
+  const [ordenPrecargada, setOrdenPrecargada] = useState(Boolean(editando))
   if (ordenId && orden && productos.length > 0 && !ordenPrecargada) {
     setOrdenPrecargada(true)
     setProveedorId(orden.proveedor_id)
@@ -154,6 +225,13 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
           return { ...nuevaLinea(p, tipo, verCostos), cantidad: pendiente, valorUnitario: costo }
         }),
     )
+  }
+
+  // Edición: las líneas de la entrada tal como se registraron (una sola vez)
+  const [edicionPrecargada, setEdicionPrecargada] = useState(false)
+  if (edicion && productos.length > 0 && !edicionPrecargada) {
+    setEdicionPrecargada(true)
+    setLineas(lineasDeEntrada(edicion, productos, verCostos))
   }
 
   const [cotizacionPrecargada, setCotizacionPrecargada] = useState(false)
@@ -305,6 +383,27 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
         navigate(`/movimientos/${id}`, { replace: true, state: { creado: true } })
       },
     }
+    if (editando) {
+      editarEntrada.mutate(
+        {
+          p_movimiento_id: editando.id,
+          p_items: construirItems(tipo, lineas),
+          p_proveedor_id: ordenId ? null : proveedorId || null,
+          p_bodega_id: bodegaId || null,
+          p_referencia: referencia,
+          p_notas: notas,
+          p_fecha: new Date(fecha).toISOString(),
+          p_descuento: valorDescuento,
+        },
+        {
+          onSuccess: () => {
+            guardado.current = true
+            navigate(`/movimientos/${editando.id}`, { replace: true, state: { editado: true } })
+          },
+        },
+      )
+      return
+    }
     if (tipo === 'entrada') {
       registrarEntrada.mutate(
         {
@@ -363,17 +462,32 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
 
   return (
     <>
-      <Link to="/movimientos" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-slate-200">
+      <Link
+        to={editando ? `/movimientos/${editando.id}` : '/movimientos'}
+        className="mb-4 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-slate-200"
+      >
         <ArrowLeft className="size-4" />
-        Movimientos
+        {editando ? `Entrada ${formatearNumero(editando)}` : 'Movimientos'}
       </Link>
 
       <div className="mb-6">
         <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-bold">Nuevo movimiento</h1>
+          <h1 className="text-2xl font-bold">
+            {editando ? (
+              <>
+                Editar entrada <span className="font-mono">{formatearNumero(editando)}</span>
+              </>
+            ) : (
+              'Nuevo movimiento'
+            )}
+          </h1>
           <TipoMovimientoBadge tipo={tipo} />
         </div>
-        <p className="mt-1 text-sm text-slate-400">{info.descripcion}</p>
+        <p className="mt-1 text-sm text-slate-400">
+          {editando
+            ? 'Cambia lo que necesites: la entrada conserva su número y su comprobante contable se recalcula.'
+            : info.descripcion}
+        </p>
       </div>
 
       {ordenId && (
@@ -385,7 +499,9 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
               <Link to={`/compras/${orden.id}`} className="font-mono font-medium underline-offset-2 hover:underline">
                 {formatearOrden(orden)}
               </Link>
-              : se precargó lo que falta por recibir, al costo pactado. Ajusta las cantidades a lo que llegó.
+              {editando
+                ? ': solo productos de la orden y sin pasar de lo pedido.'
+                : ': se precargó lo que falta por recibir, al costo pactado. Ajusta las cantidades a lo que llegó.'}
             </span>
           ) : (
             'Cargando la orden de compra…'
@@ -631,7 +747,7 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
               </FormField>
             )}
 
-            {tipo === 'entrada' && llevaContabilidad && (
+            {tipo === 'entrada' && llevaContabilidad && !editando && (
               // No es un FormField (<label>): tiene varios controles
               <div className="md:col-span-2">
                 <label className="flex items-center gap-2 py-1 text-sm text-slate-300">
@@ -861,12 +977,12 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
             {mostrarErrores && !esValido && (
               <span className="text-sm text-red-400">Revisa los campos marcados.</span>
             )}
-            <Link to="/movimientos" className="btn btn-secondary">
+            <Link to={editando ? `/movimientos/${editando.id}` : '/movimientos'} className="btn btn-secondary">
               Cancelar
             </Link>
             <button type="submit" className="btn btn-primary">
               <Save className="size-4" />
-              Registrar {info.label.toLowerCase()}
+              {editando ? 'Guardar cambios' : `Registrar ${info.label.toLowerCase()}`}
             </button>
           </div>
         </div>
@@ -875,8 +991,8 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
       {/* Confirmación: los movimientos no se pueden editar ni borrar */}
       <ConfirmDialog
         open={confirmando}
-        title={`Registrar ${info.label.toLowerCase()}`}
-        confirmLabel="Confirmar y registrar"
+        title={editando ? `Guardar cambios de ${formatearNumero(editando)}` : `Registrar ${info.label.toLowerCase()}`}
+        confirmLabel={editando ? 'Guardar cambios' : 'Confirmar y registrar'}
         pending={registrar.isPending}
         error={registrar.error && mensajeError(registrar.error)}
         onConfirm={guardar}
@@ -886,11 +1002,11 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
         }}
       >
         <p>
-          Se registrarán <strong>{totalUnidades}</strong> unidad(es) de <strong>{lineas.length}</strong> producto(s) por{' '}
+          {editando ? 'La entrada quedará con' : 'Se registrarán'} <strong>{totalUnidades}</strong> unidad(es) de <strong>{lineas.length}</strong> producto(s) por{' '}
           <strong>{formatearPrecio(totalNeto)}</strong>
           {descuentoTotal > 0 && <> (con {formatearPrecio(descuentoTotal)} de descuentos ya aplicados a los costos)</>}.
         </p>
-        {tipo === 'entrada' && (
+        {tipo === 'entrada' && !editando && (
           <p className="mt-3">
             {pagarAhora
               ? 'Queda pagada: se registra el comprobante de egreso y la deuda con el proveedor queda en cero.'
@@ -907,7 +1023,11 @@ function NuevoMovimientoForm({ tipo }: { tipo: TipoMovimiento }) {
           </p>
         )}
         <p className="mt-3 text-slate-400">
-          Los movimientos no se pueden editar ni eliminar. Si te equivocas, deberás corregirlo con un ajuste.
+          {editando
+            ? 'Se reemplazan sus productos, seriales y costos, y se recalcula su comprobante contable conservando el número.'
+            : tipo === 'entrada'
+              ? 'Mientras no salga mercancía de ella, un administrador puede editarla después.'
+              : 'Los movimientos no se pueden editar ni eliminar. Si te equivocas, deberás corregirlo con un ajuste.'}
         </p>
       </ConfirmDialog>
 

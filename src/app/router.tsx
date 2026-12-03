@@ -64,6 +64,19 @@ export const router = createBrowserRouter([
             ],
           },
           {
+            path: 'movimientos/:id/editar',
+            element: <RequierePermiso permiso="esAdmin" />,
+            children: [
+              {
+                index: true,
+                lazy: () =>
+                  import('@/features/movimientos/NuevoMovimientoPage').then((m) => ({
+                    Component: m.EditarEntradaPage,
+                  })),
+              },
+            ],
+          },
+          {
             path: 'movimientos/:id',
             lazy: () =>
               import('@/features/movimientos/MovimientoDetallePage').then((m) => ({
@@ -214,6 +227,19 @@ export const router = createBrowserRouter([
                     lazy: () =>
                       import('@/features/contabilidad/ComprobanteFormPage').then((m) => ({
                         Component: m.ComprobanteFormPage,
+                      })),
+                  },
+                ],
+              },
+              {
+                path: 'comprobantes/:id/editar',
+                element: <RequierePermiso permiso="llevaContabilidad" />,
+                children: [
+                  {
+                    index: true,
+                    lazy: () =>
+                      import('@/features/contabilidad/ComprobanteFormPage').then((m) => ({
+                        Component: m.EditarComprobantePage,
                       })),
                   },
                 ],

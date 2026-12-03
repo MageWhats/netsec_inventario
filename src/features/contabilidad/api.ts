@@ -476,6 +476,24 @@ export function useRegistrarComprobante() {
   })
 }
 
+/** Edita un comprobante manual: fecha, descripción y líneas, conservando su número (migración 0030) */
+export function useEditarComprobante() {
+  const invalidar = useInvalidar()
+  return useMutation({
+    mutationFn: async (args: { id: string; fecha: string; descripcion: string; lineas: LineaComprobante[] }) => {
+      const { data, error } = await supabase.rpc('editar_comprobante', {
+        p_id: args.id,
+        p_fecha: args.fecha,
+        p_descripcion: args.descripcion,
+        p_lineas: args.lineas as unknown as Database['public']['Functions']['editar_comprobante']['Args']['p_lineas'],
+      })
+      if (error) throw error
+      return data
+    },
+    onSuccess: invalidar,
+  })
+}
+
 export function useAnularComprobante() {
   const invalidar = useInvalidar()
   return useMutation({

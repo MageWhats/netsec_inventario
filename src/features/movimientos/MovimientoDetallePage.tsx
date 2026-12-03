@@ -1,4 +1,4 @@
-import { ArrowLeft, Ban, CheckCircle2, FileDown, Loader2, Printer, Undo2 } from 'lucide-react'
+import { ArrowLeft, Ban, CheckCircle2, FileDown, Loader2, Pencil, Printer, Undo2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { Dato } from '@/components/ui/Dato'
@@ -25,7 +25,7 @@ import { describirMotivo, esAjuste, formatearNumero, tiposMovimiento } from './t
 export function MovimientoDetallePage() {
   const { id = '' } = useParams()
   const location = useLocation()
-  const recienCreado = (location.state as { creado?: boolean } | null)?.creado
+  const estado = location.state as { creado?: boolean; editado?: boolean } | null
   const { data: movimiento, isLoading, error } = useMovimiento(id)
   const { data: enlazados } = useMovimientosEnlazados(movimiento)
   const { data: trazabilidad } = useTrazabilidadMovimiento(movimiento)
@@ -97,10 +97,10 @@ export function MovimientoDetallePage() {
         Movimientos
       </Link>
 
-      {recienCreado && (
+      {(estado?.creado || estado?.editado) && (
         <div className="mb-6 flex items-center gap-2 rounded-lg bg-emerald-500/10 px-4 py-3 text-sm text-emerald-400 print:hidden">
           <CheckCircle2 className="size-4" />
-          Movimiento registrado correctamente.
+          {estado.editado ? 'Entrada actualizada correctamente.' : 'Movimiento registrado correctamente.'}
         </div>
       )}
 
@@ -129,6 +129,16 @@ export function MovimientoDetallePage() {
             >
               <Undo2 className="size-4" />
               Registrar devolución
+            </Link>
+          )}
+          {esAdmin && movimiento.tipo === 'entrada' && !anulado && (
+            <Link
+              to={`/movimientos/${movimiento.id}/editar`}
+              className="btn btn-secondary"
+              title="Mientras no haya salido mercancía de ella"
+            >
+              <Pencil className="size-4" />
+              Editar
             </Link>
           )}
           {puedeAnular && (

@@ -1283,6 +1283,16 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      entrada_descuentos: {
+        Row: {
+          movimiento_id: string
+          global: number
+          productos: { [productoId: string]: { costo_unitario: number; descuento: number } }
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       tipos_comprobante: {
         Row: { codigo: string; nombre: string; manual: boolean }
         Insert: never
@@ -1852,6 +1862,23 @@ export type Database = {
       }
       anular_comprobante: {
         Args: { p_id: string; p_motivo: string }
+        Returns: string
+      }
+      editar_comprobante: {
+        Args: { p_id: string; p_fecha: string; p_descripcion: string; p_lineas: Json }
+        Returns: string
+      }
+      editar_entrada: {
+        Args: {
+          p_movimiento_id: string
+          p_items: Json
+          p_proveedor_id?: string | null
+          p_bodega_id?: string | null
+          p_referencia?: string | null
+          p_notas?: string | null
+          p_fecha?: string | null
+          p_descuento?: number
+        }
         Returns: string
       }
       cerrar_periodo: {

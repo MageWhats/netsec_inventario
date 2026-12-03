@@ -1,6 +1,6 @@
 import { ArrowRight, CheckCircle2, Info, Loader2, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormField } from '@/components/ui/FormField'
 import { LoadingBlock } from '@/components/ui/LoadingBlock'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -11,9 +11,12 @@ import {
   TIPOS_COMPROBANTE,
   TIPOS_MANUALES,
   formatearDia,
+  etiquetaComprobante,
   formatearValor,
+  useComprobante,
   useConfiguracionContable,
   useCuentas,
+  useEditarComprobante,
   useOpcionesTercero,
   useRegistrarComprobante,
   useTiposComprobante,
@@ -55,26 +58,81 @@ function errorLinea(l: Linea, cuentas: Map<string, Cuenta>): string | undefined 
   return undefined
 }
 
+interface Edicion {
+  id: string
+  etiqueta: string
+  tipo: TipoManual
+  fecha: string
+  descripcion: string
+  lineas: Linea[]
+}
+
 /** Comprobante contable manual o de saldos iniciales: líneas libres que deben cuadrar */
 export function ComprobanteFormPage() {
+  return <ComprobanteForm />
+}
+
+/** Editar un comprobante manual: se precarga y conserva su número */
+export function EditarComprobantePage() {
+  const { id = '' } = useParams()
+  const { data: comprobante, isLoading, error } = useComprobante(id)
+
+  if (isLoading) return <LoadingBlock />
+  if (error) return <p className="text-sm text-red-400">{mensajeError(error)}</p>
+  if (!comprobante) return <p className="text-sm text-slate-400">El comprobante no existe.</p>
+  if (!(comprobante.tipo in TIPOS_MANUALES) || comprobante.anulado_at || comprobante.anula_id) {
+    return <Navigate to={`/contabilidad/comprobantes/${id}`} replace />
+  }
+  return (
+    <ComprobanteForm
+      edicion={{
+        id,
+        etiqueta: etiquetaComprobante(comprobante),
+        tipo: comprobante.tipo as TipoManual,
+        fecha: comprobante.fecha,
+        descripcion: comprobante.descripcion,
+        lineas: comprobante.asientos.map((a) => ({
+          clave: siguienteClave++,
+          cuenta: a.cuenta,
+          tercero: a.cliente_id
+            ? { clase: 'cliente', id: a.cliente_id }
+            : a.proveedor_id
+              ? { clase: 'proveedor', id: a.proveedor_id }
+              : a.tercero_id
+                ? { clase: 'tercero', id: a.tercero_id }
+                : null,
+          descripcion: a.descripcion ?? '',
+          debito: a.debito > 0 ? Number(a.debito) : Number.NaN,
+          credito: a.credito > 0 ? Number(a.credito) : Number.NaN,
+        })),
+      }}
+    />
+  )
+}
+
+function ComprobanteForm({ edicion }: { edicion?: Edicion }) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const config = useConfiguracionContable()
   const cuentas = useCuentas()
   const terceros = useOpcionesTercero()
-  const registrar = useRegistrarComprobante()
+  const registrarNuevo = useRegistrarComprobante()
+  const editar = useEditarComprobante()
+  const registrar = edicion ? editar : registrarNuevo
   const tipos = useTiposComprobante()
 
-  const [tipo, setTipo] = useState<TipoManual>(params.get('tipo') === 'SI' ? 'SI' : 'CC')
+  const [tipo, setTipo] = useState<TipoManual>(edicion?.tipo ?? (params.get('tipo') === 'SI' ? 'SI' : 'CC'))
   /** Un tipo que genera la app: en vez del formulario se muestra dónde se registra */
   const [automatico, setAutomatico] = useState<string | null>(null)
   // Mientras carga (o si falla) se usa la lista conocida, para no dejar el selector vacío
   const listaTipos =
     tipos.data ??
     Object.entries(TIPOS_COMPROBANTE).map(([codigo, nombre]) => ({ codigo, nombre, manual: codigo in TIPOS_MANUALES }))
-  const [fecha, setFecha] = useState(() => fechaIso(new Date()))
-  const [descripcion, setDescripcion] = useState(tipo === 'SI' ? 'Saldos iniciales de la contabilidad' : '')
-  const [lineas, setLineas] = useState<Linea[]>(() => [lineaVacia(), lineaVacia()])
+  const [fecha, setFecha] = useState(() => edicion?.fecha ?? fechaIso(new Date()))
+  const [descripcion, setDescripcion] = useState(
+    edicion?.descripcion ?? (tipo === 'SI' ? 'Saldos iniciales de la contabilidad' : ''),
+  )
+  const [lineas, setLineas] = useState<Linea[]>(() => edicion?.lineas ?? [lineaVacia(), lineaVacia()])
   const [intento, setIntento] = useState(false)
 
   const porCodigo = useMemo(() => new Map((cuentas.data ?? []).map((c) => [c.codigo, c])), [cuentas.data])
@@ -117,10 +175,12 @@ export function ComprobanteFormPage() {
       descripcion: l.descripcion.trim() || undefined,
       ...(l.tercero && { [`${l.tercero.clase}_id`]: l.tercero.id }),
     }))
-    registrar.mutate(
-      { tipo, fecha: fechaEfectiva, descripcion: descripcion.trim(), lineas: datos },
-      { onSuccess: (id) => navigate(`/contabilidad/comprobantes/${id}`, { replace: true }) },
-    )
+    const alGuardar = { onSuccess: (id: string) => navigate(`/contabilidad/comprobantes/${id}`, { replace: true }) }
+    if (edicion) {
+      editar.mutate({ id: edicion.id, fecha: fechaEfectiva, descripcion: descripcion.trim(), lineas: datos }, alGuardar)
+    } else {
+      registrarNuevo.mutate({ tipo, fecha: fechaEfectiva, descripcion: descripcion.trim(), lineas: datos }, alGuardar)
+    }
   }
 
   if (config.isLoading || cuentas.isLoading) return <LoadingBlock />
@@ -142,8 +202,12 @@ export function ComprobanteFormPage() {
   return (
     <>
       <PageHeader
-        title="Nuevo comprobante"
-        description="Cada línea va a una cuenta de último nivel, en débito o en crédito. Solo se guarda si cuadra."
+        title={edicion ? `Editar ${edicion.etiqueta}` : 'Nuevo comprobante'}
+        description={
+          edicion
+            ? 'Conserva su número. Cada línea va a una cuenta de último nivel, en débito o en crédito. Solo se guarda si cuadra.'
+            : 'Cada línea va a una cuenta de último nivel, en débito o en crédito. Solo se guarda si cuadra.'
+        }
       />
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
@@ -151,6 +215,7 @@ export function ComprobanteFormPage() {
           <FormField label="Tipo *">
             <select
               value={automatico ?? tipo}
+              disabled={Boolean(edicion)}
               onChange={(e) => {
                 const nuevo = e.target.value
                 if (!(nuevo in TIPOS_MANUALES)) {
@@ -326,12 +391,15 @@ export function ComprobanteFormPage() {
             )}
           </div>
           <div className="flex gap-2">
-            <Link to="/contabilidad" className="btn btn-secondary">
+            <Link
+              to={edicion ? `/contabilidad/comprobantes/${edicion.id}` : '/contabilidad'}
+              className="btn btn-secondary"
+            >
               Cancelar
             </Link>
             <button type="submit" disabled={registrar.isPending} className="btn btn-primary">
               {registrar.isPending && <Loader2 className="size-4 animate-spin" />}
-              Guardar comprobante
+              {edicion ? 'Guardar cambios' : 'Guardar comprobante'}
             </button>
           </div>
           {registrar.error && (

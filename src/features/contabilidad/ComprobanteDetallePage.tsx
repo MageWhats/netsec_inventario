@@ -1,4 +1,4 @@
-import { Ban, Loader2 } from 'lucide-react'
+import { Ban, Loader2, Pencil } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Dato } from '@/components/ui/Dato'
@@ -46,6 +46,12 @@ export function ComprobanteDetallePage() {
                 ...tablaDesdeColumnas(columnasLineas, comprobante.asientos),
               })}
             />
+            {anulable && (
+              <Link to={`/contabilidad/comprobantes/${comprobante.id}/editar`} className="btn btn-secondary">
+                <Pencil className="size-4" />
+                Editar
+              </Link>
+            )}
             {anulable && (
               <button onClick={() => setAnulando(true)} className="btn btn-secondary text-red-400">
                 <Ban className="size-4" />

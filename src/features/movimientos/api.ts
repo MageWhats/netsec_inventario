@@ -252,6 +252,41 @@ export function useRegistrarEntrada() {
   })
 }
 
+/** Lo digitado en una entrada con descuentos (costo de factura y descuento de cada producto, y el global) */
+export function useEntradaDescuentos(movimientoId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...movimientosKeys.detalle(movimientoId), 'descuentos'],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('entrada_descuentos')
+        .select('*')
+        .eq('movimiento_id', movimientoId)
+        .maybeSingle()
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+/** Edita una entrada sobre la misma entrada, que conserva su número (migración 0030) */
+export function useEditarEntrada() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (args: Database['public']['Functions']['editar_entrada']['Args']) => {
+      const { data, error } = await supabase.rpc('editar_entrada', args)
+      if (error) throw error
+      return data
+    },
+    onSuccess: () =>
+      Promise.all(
+        ['movimientos', 'productos', 'proveedores', 'ordenes-compra', 'contabilidad', 'tesoreria'].map((clave) =>
+          queryClient.invalidateQueries({ queryKey: [clave] }),
+        ),
+      ),
+  })
+}
+
 /** Pagos (egresos) de una entrada: solo para quien ve la contabilidad */
 export function usePagosEntrada(movimientoId: string, enabled: boolean) {
   return useQuery({

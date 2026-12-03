@@ -146,13 +146,22 @@ Las migraciones están en `supabase/migrations/` y se ejecutan **en orden** en S
     (`egresos.movimiento_id`), en uno o varios pagos, hasta lo pendiente. Una entrada con pagos vigentes no se anula.
     **Ejecútala antes de subir el código:** sin ella no se pueden registrar entradas.
 
+30. `0030_editar_entradas_y_comprobantes.sql`: **editar una entrada** sobre la misma entrada (conserva su número):
+    productos, cantidades, seriales, costos, descuentos, proveedor, bodega, fecha, referencia y notas, con
+    `editar_entrada()`. Se reemplazan sus líneas, capas de costo y seriales, y su comprobante MI se recalcula con el
+    mismo número. Solo *admin*, y solo si nada de ella ha salido (ni en una venta anulada después), sus seriales no se
+    han movido ni contado en una toma, su mes está abierto y, si tiene pagos, no cambia de proveedor ni baja de lo
+    pagado. **Editar un comprobante manual** (`editar_comprobante()`): fecha, descripción y líneas, con el mismo
+    número y el mes abierto; los automáticos se corrigen desde su documento. Se ejecuta después de la 0029.
+
 Las migraciones **0025, 0026 y 0027** se ejecutan en orden, después de la 0024.
 
 Reglas clave:
 
 - El stock **no se edita a mano**: se calcula a partir de los movimientos (vista `stock_actual`).
 - Los movimientos solo se crean con `registrar_movimiento()`, que valida el stock, los seriales y los estados en una
-  sola transacción. Son **inmutables**: no se editan ni se borran, y las correcciones se hacen con ajustes. Una
+  sola transacción. No se borran, y las correcciones se hacen con ajustes; la excepción son las **entradas**, que un
+  *admin* puede editar mientras no haya salido mercancía de ellas (migración 0030). Una
   entrada o una venta errada se puede **anular** (con la clave de anulación): queda en el historial junto al ajuste
   que la revierte.
 - Clientes, proveedores y productos no se borran: se desactivan, para conservar el historial.
@@ -222,9 +231,10 @@ Si algo falla, desactiva el CAPTCHA en ese mismo panel de Supabase y el login vu
 | Pagar una entrada (al registrarla o desde su ficha) | ✅ | ❌ | ❌ | ✅ |
 | Registrar el CUFE de una venta o entrada (corregirlo: solo admin) | ✅ | ✅ | ❌ | ❌ |
 | Anular entradas y ventas (con la clave de anulación) | ✅ | ❌ | ❌ | ❌ |
+| Editar entradas (mientras no haya salido mercancía de ellas) | ✅ | ❌ | ❌ | ❌ |
 | Consultar seriales y garantías; remisiones en PDF | ✅ | ✅ | ✅ | ✅ |
 | Ver la contabilidad (libro diario, balance, auxiliares, plan de cuentas) | ✅ | ❌ | ✅ | ✅ |
-| Registrar y anular comprobantes; plan de cuentas, terceros y configuración contable; cerrar meses | ✅ | ❌ | ❌ | ✅ |
+| Registrar, editar y anular comprobantes manuales; plan de cuentas, terceros y configuración contable; cerrar meses | ✅ | ❌ | ❌ | ✅ |
 | Reabrir un mes cerrado | ❌ | ❌ | ❌ | ✅ |
 | Configuración (categorías, bodegas, usuarios, empresa) | ✅ | ❌ | ❌ | ❌ |
 
