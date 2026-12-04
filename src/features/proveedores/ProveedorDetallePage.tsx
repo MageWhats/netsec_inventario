@@ -5,6 +5,7 @@ import { Dato } from '@/components/ui/Dato'
 import { LoadingBlock } from '@/components/ui/LoadingBlock'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
 import { usePermisos } from '@/features/auth/permisos'
+import { EstadoCuentaTercero } from '@/features/contabilidad/components/EstadoCuentaTercero'
 import { useMovimientos } from '@/features/movimientos/api'
 import { MovimientosTabla } from '@/features/movimientos/components/MovimientosTabla'
 import { useGrupoDe } from '@/features/terceros/api'
@@ -18,7 +19,7 @@ export function ProveedorDetallePage() {
   const entradas = useMovimientos({ proveedorId: id, limite: 100 })
   const grupo = useGrupoDe('proveedor', id)
   const [editando, setEditando] = useState(false)
-  const { esAdmin, puedeOperar } = usePermisos()
+  const { esAdmin, puedeOperar, verContabilidad } = usePermisos()
 
   if (isLoading) return <LoadingBlock />
 
@@ -81,6 +82,8 @@ export function ProveedorDetallePage() {
           </Dato>
         </dl>
       </section>
+
+      {verContabilidad && <EstadoCuentaTercero clase="proveedor" id={proveedor.id} nombre={proveedor.nombre} />}
 
       <section className="overflow-hidden rounded-2xl border border-brand-border bg-brand-card">
         <h2 className="border-b border-brand-border p-6 font-semibold">Entradas de este proveedor</h2>

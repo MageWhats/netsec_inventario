@@ -5,8 +5,19 @@ import { RangoFechas } from '@/features/reportes/components/RangoFechas'
 import { Cifra, Reporte, TablaReporte, type Columna } from '@/features/reportes/components/TablaReporte'
 import { describirRango, rangoEsteMes, type Rango } from '@/features/reportes/rangos'
 import { tablaDesdeColumnas } from '@/lib/exportar'
-import { etiquetaComprobante, formatearDia, formatearValor, useAuxiliar, useCuentas, type FilaAuxiliar } from '../api'
-import { SelectorCuenta } from './Selectores'
+import {
+  etiquetaComprobante,
+  formatearDia,
+  formatearValor,
+  terceroAParam,
+  terceroDeParam,
+  useAuxiliar,
+  useCuentas,
+  useOpcionesTercero,
+  type FilaAuxiliar,
+  type TerceroInforme,
+} from '../api'
+import { SelectorCuenta, SelectorTercero } from './Selectores'
 
 const columnas: Columna<FilaAuxiliar>[] = [
   { titulo: 'Fecha', valor: (f) => f.fecha, mostrar: (f) => formatearDia(f.fecha), className: 'whitespace-nowrap text-slate-400' },
@@ -35,19 +46,30 @@ const columnas: Columna<FilaAuxiliar>[] = [
   { titulo: 'Saldo', valor: (f) => f.saldo, mostrar: (f) => formatearValor(f.saldo), numerica: true, className: 'font-medium text-slate-100' },
 ]
 
-/** Movimientos de una cuenta (y sus subcuentas) con el saldo línea a línea */
+/** Movimientos de una cuenta (y sus subcuentas) con el saldo línea a línea; con un tercero, solo los suyos */
 export function TabAuxiliar() {
   const [params, setParams] = useSearchParams()
   const cuenta = params.get('cuenta') ?? ''
   const porDefecto = rangoEsteMes()
   const rango: Rango = { desde: params.get('desde') ?? porDefecto.desde, hasta: params.get('hasta') ?? porDefecto.hasta }
+  const tercero = terceroDeParam(params.get('tercero'))
   const cuentas = useCuentas()
-  const { data, isLoading, error } = useAuxiliar(cuenta, rango.desde, rango.hasta)
+  const opciones = useOpcionesTercero()
+  const { data, isLoading, error } = useAuxiliar(cuenta, rango.desde, rango.hasta, tercero)
   const filas = data?.filas ?? []
   const nombre = cuentas.data?.find((c) => c.codigo === cuenta)?.nombre
+  const nombreTercero =
+    tercero?.clase === 'sin_tercero'
+      ? 'Sin tercero'
+      : opciones.data?.find((o) => o.clase === tercero?.clase && o.id === tercero?.id)?.nombre
 
-  const cambiar = (cambios: Partial<{ cuenta: string } & Rango>) =>
-    setParams({ t: 'auxiliar', cuenta, ...rango, ...cambios }, { replace: true })
+  const cambiar = (cambios: Partial<{ cuenta: string; tercero: TerceroInforme | null } & Rango>) => {
+    const { tercero: nuevo = tercero, ...resto } = cambios
+    setParams(
+      { t: 'auxiliar', cuenta, ...rango, ...resto, ...(nuevo && { tercero: terceroAParam(nuevo) }) },
+      { replace: true },
+    )
+  }
 
   const movimientos = filas.filter((f) => f.comprobante_id)
   const saldoFinal = filas.at(-1)?.saldo ?? 0
@@ -55,11 +77,14 @@ export function TabAuxiliar() {
   return (
     <Reporte
       titulo={`Auxiliar ${cuenta}${nombre ? ` · ${nombre}` : ''}`}
-      subtitulo={describirRango(rango)}
+      subtitulo={[describirRango(rango), nombreTercero].filter(Boolean).join(' · ')}
       cargando={Boolean(cuenta) && isLoading}
       error={error}
       puedeExportar={movimientos.length > 0}
-      exportar={() => ({ archivo: `auxiliar_${cuenta}_${rango.desde}_a_${rango.hasta}`, ...tablaDesdeColumnas(columnas, filas) })}
+      exportar={() => ({
+        archivo: `auxiliar_${cuenta}${nombreTercero ? `_${nombreTercero}` : ''}_${rango.desde}_a_${rango.hasta}`,
+        ...tablaDesdeColumnas(columnas, filas),
+      })}
       aviso={data?.truncado && 'Hay demasiadas líneas para mostrarlas todas: acorta el período.'}
       filtros={
         <>
@@ -67,6 +92,28 @@ export function TabAuxiliar() {
             Cuenta
             <div className="mt-1">
               <SelectorCuenta cuentas={cuentas.data ?? []} value={cuenta} onChange={(c) => c && cambiar({ cuenta: c })} />
+            </div>
+          </label>
+          <label className="w-72 text-xs text-slate-400">
+            Tercero
+            <div className="mt-1 flex gap-1">
+              <div className="min-w-0 flex-1">
+                <SelectorTercero
+                  opciones={opciones.data ?? []}
+                  value={tercero?.id ? { clase: tercero.clase as 'cliente' | 'proveedor' | 'tercero', id: tercero.id } : null}
+                  onChange={(o) => cambiar({ tercero: o ? { clase: o.clase, id: o.id } : null })}
+                />
+              </div>
+              {tercero && (
+                <button
+                  type="button"
+                  onClick={() => cambiar({ tercero: null })}
+                  className="btn btn-secondary px-2"
+                  title="Todos los terceros"
+                >
+                  Todos
+                </button>
+              )}
             </div>
           </label>
           <RangoFechas valor={rango} onChange={(r) => cambiar(r)} />

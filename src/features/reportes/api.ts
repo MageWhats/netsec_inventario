@@ -66,6 +66,28 @@ export function useLineasMovimiento(filtros: FiltrosLineas) {
 
 export type LineaMovimiento = NonNullable<ReturnType<typeof useLineasMovimiento>['data']>[number]
 
+/** Ventas del período netas de devoluciones y notas crédito/débito (migración 0031) */
+export function useVentasNetas(desde: string, hasta: string) {
+  return useQuery({
+    queryKey: ['reportes', 'ventas-netas', desde, hasta],
+    placeholderData: (anterior) => anterior,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('ventas_netas', { p_desde: desde, p_hasta: hasta })
+      if (error) throw error
+      const suma = (campo: 'bruto' | 'devuelto' | 'notas_credito' | 'notas_debito' | 'neto' | 'devoluciones') =>
+        data.reduce((s, m) => s + Number(m[campo]), 0)
+      return {
+        bruto: suma('bruto'),
+        devuelto: suma('devuelto'),
+        devoluciones: suma('devoluciones'),
+        notasCredito: suma('notas_credito'),
+        notasDebito: suma('notas_debito'),
+        neto: suma('neto'),
+      }
+    },
+  })
+}
+
 /** Precio de venta en salidas, costo en el resto (igual que en el historial de movimientos) */
 export const valorUnitario = (l: LineaMovimiento) =>
   (l.movimiento.tipo === 'salida' ? l.precio_unitario : l.costo_unitario) ?? null

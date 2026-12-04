@@ -154,6 +154,14 @@ Las migraciones están en `supabase/migrations/` y se ejecutan **en orden** en S
     pagado. **Editar un comprobante manual** (`editar_comprobante()`): fecha, descripción y líneas, con el mismo
     número y el mes abierto; los automáticos se corrigen desde su documento. Se ejecuta después de la 0029.
 
+31. `0031_terceros_y_ventas_netas.sql`: **balance de prueba por tercero** (`balance_terceros()`: en Contabilidad →
+    Balance, casilla *Detallar terceros*; incluye a los terceros ya saldados), **auxiliar por tercero**
+    (`auxiliar_cuenta()` con filtro de tercero, ordenado en el orden en que se registraron los comprobantes) que
+    alimenta el **estado de cuenta** en la ficha de cada proveedor y cliente, y **ventas netas**
+    (`ventas_netas()`): lo vendido menos devoluciones y notas crédito, más notas débito. Las ventas del mes del
+    inicio, los más vendidos y el reporte de ventas las usan, igual que el estado de resultados.
+    **Ejecútala antes de subir el código:** sin ella el inicio no carga las ventas.
+
 Las migraciones **0025, 0026 y 0027** se ejecutan en orden, después de la 0024.
 
 Reglas clave:

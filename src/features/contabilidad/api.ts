@@ -14,6 +14,18 @@ export type ConfiguracionContable = Tables<'configuracion_contable'>
 export type Naturaleza = Enums<'naturaleza_cuenta'>
 export type FilaBalance = Database['public']['Functions']['balance_prueba']['Returns'][number]
 export type FilaAuxiliar = Database['public']['Functions']['auxiliar_cuenta']['Returns'][number]
+export type FilaBalanceTercero = Database['public']['Functions']['balance_terceros']['Returns'][number]
+/** Tercero de un informe: cliente, proveedor, otro tercero o las líneas sin tercero */
+export type TerceroInforme = { clase: FilaBalanceTercero['clase']; id: string | null }
+
+/** «proveedor:uuid» ↔ { clase, id } (para llevar el tercero en la URL) */
+export const terceroAParam = (t: TerceroInforme) => (t.clase === 'sin_tercero' ? 'sin_tercero' : `${t.clase}:${t.id}`)
+export function terceroDeParam(valor: string | null): TerceroInforme | null {
+  if (!valor) return null
+  if (valor === 'sin_tercero') return { clase: 'sin_tercero', id: null }
+  const [clase, id] = valor.split(':')
+  return (clase === 'cliente' || clase === 'proveedor' || clase === 'tercero') && id ? { clase, id } : null
+}
 export type SaldoTercero = Database['public']['Functions']['saldos_por_tercero']['Returns'][number]
 
 export const TIPOS_MANUALES = {
@@ -105,8 +117,9 @@ export const contabilidadKeys = {
   comprobantes: (filtro: FiltroComprobantes) => [...contabilidadKeys.all, 'comprobantes', filtro] as const,
   comprobante: (id: string) => [...contabilidadKeys.all, 'comprobante', id] as const,
   balance: (desde: string, hasta: string) => [...contabilidadKeys.all, 'balance', desde, hasta] as const,
-  auxiliar: (cuenta: string, desde: string, hasta: string) =>
-    [...contabilidadKeys.all, 'auxiliar', cuenta, desde, hasta] as const,
+  balanceTerceros: (desde: string, hasta: string) => [...contabilidadKeys.all, 'balance-terceros', desde, hasta] as const,
+  auxiliar: (cuenta: string, desde: string, hasta: string, tercero: string | null = null) =>
+    [...contabilidadKeys.all, 'auxiliar', cuenta, desde, hasta, tercero] as const,
   conciliacion: () => [...contabilidadKeys.all, 'conciliacion'] as const,
   deMovimiento: (movimientoId: string) => [...contabilidadKeys.all, 'movimiento', movimientoId] as const,
 }
@@ -522,14 +535,38 @@ export function useBalancePrueba(desde: string, hasta: string) {
   })
 }
 
-export function useAuxiliar(cuenta: string, desde: string, hasta: string) {
+/** Cada tercero de cada cuenta de último nivel, con sus saldos del período (migración 0031) */
+export function useBalanceTerceros(desde: string, hasta: string, enabled: boolean) {
   return useQuery({
-    queryKey: contabilidadKeys.auxiliar(cuenta, desde, hasta),
+    queryKey: contabilidadKeys.balanceTerceros(desde, hasta),
+    enabled,
+    placeholderData: (previo) => previo,
+    queryFn: async () => {
+      const { filas } = await traerTodo((d, h) =>
+        supabase.rpc('balance_terceros', { p_desde: desde, p_hasta: hasta }).range(d, h),
+      )
+      return filas
+    },
+  })
+}
+
+/** Movimientos de una cuenta con su saldo corrido; con un tercero, solo los suyos (su estado de cuenta) */
+export function useAuxiliar(cuenta: string, desde: string, hasta: string, tercero: TerceroInforme | null = null) {
+  return useQuery({
+    queryKey: contabilidadKeys.auxiliar(cuenta, desde, hasta, tercero && terceroAParam(tercero)),
     enabled: Boolean(cuenta),
     placeholderData: (previo) => previo,
     queryFn: async () => {
       const { filas, truncado } = await traerTodo(
-        (d, h) => supabase.rpc('auxiliar_cuenta', { p_cuenta: cuenta, p_desde: desde, p_hasta: hasta }).range(d, h),
+        (d, h) =>
+          supabase
+            .rpc('auxiliar_cuenta', {
+              p_cuenta: cuenta,
+              p_desde: desde,
+              p_hasta: hasta,
+              ...(tercero && { p_clase: tercero.clase, p_tercero_id: tercero.id }),
+            })
+            .range(d, h),
         10_000,
       )
       return { filas, truncado }

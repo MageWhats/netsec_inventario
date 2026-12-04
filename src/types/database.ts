@@ -2066,8 +2066,43 @@ export type Database = {
           movimientos_pendientes: number
         }[]
       }
+      ventas_netas: {
+        Args: { p_desde: string; p_hasta: string }
+        Returns: {
+          mes: string
+          ventas: number
+          unidades: number
+          bruto: number
+          devoluciones: number
+          unidades_devueltas: number
+          devuelto: number
+          notas_credito: number
+          notas_debito: number
+          neto: number
+        }[]
+      }
+      balance_terceros: {
+        Args: { p_desde: string; p_hasta: string }
+        Returns: {
+          cuenta: string
+          clase: 'cliente' | 'proveedor' | 'tercero' | 'sin_tercero'
+          tercero_id: string | null
+          nombre: string
+          documento: string | null
+          saldo_inicial: number
+          debitos: number
+          creditos: number
+          saldo_final: number
+        }[]
+      }
       auxiliar_cuenta: {
-        Args: { p_cuenta: string; p_desde: string; p_hasta: string }
+        Args: {
+          p_cuenta: string
+          p_desde: string
+          p_hasta: string
+          p_clase?: 'cliente' | 'proveedor' | 'tercero' | 'sin_tercero' | null
+          p_tercero_id?: string | null
+        }
         Returns: {
           comprobante_id: string | null
           fecha: string

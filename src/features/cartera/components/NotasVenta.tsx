@@ -1,5 +1,6 @@
-import { Ban, FileMinus, FilePlus, Loader2 } from 'lucide-react'
+import { ArrowRight, Ban, FileMinus, FilePlus, Loader2, PackageOpen } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { FormField } from '@/components/ui/FormField'
 import { Modal } from '@/components/ui/Modal'
 import { usePermisos } from '@/features/auth/permisos'
@@ -14,7 +15,7 @@ type TipoNota = NotaVenta['tipo']
 const TIPOS: Record<TipoNota, { titulo: string; ayuda: string }> = {
   credito: {
     titulo: 'Nota crédito',
-    ayuda: 'Baja el saldo de la venta sin que vuelva mercancía: descuentos posteriores o errores de precio a favor del cliente.',
+    ayuda: 'Baja el saldo de la venta sin que vuelva mercancía: descuentos posteriores o errores de precio a favor del cliente. El inventario no cambia.',
   },
   debito: {
     titulo: 'Nota débito',
@@ -84,11 +85,72 @@ export function NotasVenta({ ventaId, notas, saldo }: { ventaId: string; notas: 
       )}
 
       <Modal open={nueva !== null} onClose={() => setNueva(null)} title={nueva ? TIPOS[nueva].titulo : ''}>
-        {nueva && <NotaForm key={nueva} tipo={nueva} ventaId={ventaId} saldo={saldo} onClose={() => setNueva(null)} />}
+        {nueva === 'credito' ? (
+          <NotaCredito key="credito" ventaId={ventaId} saldo={saldo} onClose={() => setNueva(null)} />
+        ) : (
+          nueva && <NotaForm key={nueva} tipo={nueva} ventaId={ventaId} saldo={saldo} onClose={() => setNueva(null)} />
+        )}
       </Modal>
       <Modal open={anulando !== null} onClose={() => setAnulando(null)} title={`Anular ${anulando ? etiquetaNota(anulando) : ''}`}>
         {anulando && <AnularNotaForm key={anulando.id} nota={anulando} onClose={() => setAnulando(null)} />}
       </Modal>
+    </div>
+  )
+}
+
+/**
+ * Antes de la nota crédito se pregunta si volvió mercancía: una devolución se registra como devolución (reingresa
+ * el stock y su costo, y baja la venta y el saldo del cliente); la nota crédito es solo por valor.
+ */
+function NotaCredito({ ventaId, saldo, onClose }: { ventaId: string; saldo: number; onClose: () => void }) {
+  const { esAdmin } = usePermisos()
+  const [devolvieron, setDevolvieron] = useState<boolean | null>(null)
+
+  if (devolvieron === false) return <NotaForm tipo="credito" ventaId={ventaId} saldo={saldo} onClose={onClose} />
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-slate-300">¿El cliente devolvió productos?</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <button
+          type="button"
+          onClick={() => setDevolvieron(true)}
+          className={`rounded-lg border p-4 text-left text-sm ${devolvieron ? 'border-brand-accent bg-brand-accent/10' : 'border-brand-border hover:bg-tinte/5'}`}
+        >
+          <span className="font-medium">Sí, devolvió mercancía</span>
+          <span className="mt-0.5 block text-slate-400">Los productos vuelven al inventario</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setDevolvieron(false)}
+          className="rounded-lg border border-brand-border p-4 text-left text-sm hover:bg-tinte/5"
+        >
+          <span className="font-medium">No, es un descuento o ajuste</span>
+          <span className="mt-0.5 block text-slate-400">Solo baja el valor; el inventario no cambia</span>
+        </button>
+      </div>
+      {devolvieron && (
+        <div className="space-y-3 rounded-lg bg-brand-accent/10 p-4 text-sm">
+          <p className="flex gap-2">
+            <PackageOpen className="mt-0.5 size-4 shrink-0 text-brand-cyan" />
+            <span>
+              Regístrala como <strong>devolución</strong>, no como nota crédito: así los productos vuelven al stock con su
+              costo, la venta del mes baja y el saldo del cliente también. La factura electrónica de la nota crédito
+              se emite por fuera, como siempre.
+            </span>
+          </p>
+          {esAdmin ? (
+            <Link
+              to={`/movimientos/nuevo/ajuste_entrada?motivo=devolucion_cliente&origen=${ventaId}`}
+              className="btn btn-primary"
+            >
+              Registrar devolución
+              <ArrowRight className="size-4" />
+            </Link>
+          ) : (
+            <p className="text-slate-400">Las devoluciones las registra un administrador.</p>
+          )}
+        </div>
+      )}
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Dato } from '@/components/ui/Dato'
 import { LoadingBlock } from '@/components/ui/LoadingBlock'
 import { usePermisos } from '@/features/auth/permisos'
+import { EstadoCuentaTercero } from '@/features/contabilidad/components/EstadoCuentaTercero'
 import { SaldoCliente } from '@/features/cartera/components/SaldoCliente'
 import { formatearFecha } from '@/lib/format'
 import { EstadoUnidadBadge } from '@/features/productos/components/badges'
@@ -21,7 +22,7 @@ export function ClienteDetallePage() {
   const { data: cliente, isLoading, error } = useCliente(id)
   const grupo = useGrupoDe('cliente', id)
   const [editando, setEditando] = useState(false)
-  const { esAdmin, puedeOperar, verCostos } = usePermisos()
+  const { esAdmin, puedeOperar, verCostos, verContabilidad } = usePermisos()
 
   if (isLoading) return <LoadingBlock />
 
@@ -90,6 +91,7 @@ export function ClienteDetallePage() {
       </section>
 
       {verCostos && <SaldoCliente clienteId={cliente.id} />}
+      {verContabilidad && <EstadoCuentaTercero clase="cliente" id={cliente.id} nombre={cliente.nombre} />}
       <HistorialSalidas clienteId={cliente.id} />
       <SerialesVendidos clienteId={cliente.id} />
 

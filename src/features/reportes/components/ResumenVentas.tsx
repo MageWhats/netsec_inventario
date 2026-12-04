@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
-import { Banknote, Package, PiggyBank, Receipt } from 'lucide-react'
+import { Banknote, Package, PiggyBank, Receipt, Undo2 } from 'lucide-react'
 import { formatearPrecio } from '@/lib/format'
-import type { LineaMovimiento } from '../api'
+import { useVentasNetas, type LineaMovimiento } from '../api'
 import { num, porcentaje } from '../cifras'
 import { describirRango, type Rango } from '../rangos'
 import { BarraProporcion, GraficoActividad, Ranking, Variacion, type ItemRanking } from './resumen'
@@ -63,6 +63,8 @@ export function ResumenVentas({ lineas, anteriores, rango, rangoPrevio }: Resume
   const r = useMemo(() => totales(lineas), [lineas])
   const previo = useMemo(() => anteriores && totales(anteriores), [anteriores])
   const periodoPrevio = describirRango(rangoPrevio)
+  const netas = useVentasNetas(rango.desde, rango.hasta).data
+  const descontado = netas ? netas.devuelto + netas.notasCredito - netas.notasDebito : 0
 
   const extra = useMemo(() => {
     const clientes = new Set(lineas.map((l) => l.movimiento.cliente?.id ?? 'consumidor-final'))
@@ -99,6 +101,22 @@ export function ResumenVentas({ lineas, anteriores, rango, rangoPrevio }: Resume
       >
         <Variacion actual={r.total} anterior={previo?.total} periodo={periodoPrevio} formato={formatearPrecio} />
       </Cifra>
+      {descontado !== 0 && netas && (
+        <Cifra
+          label="Devoluciones y notas"
+          valor={`${descontado > 0 ? '−' : '+'}${formatearPrecio(Math.abs(descontado))}`}
+          detalle={[
+            `Ventas netas ${formatearPrecio(netas.neto)}`,
+            netas.devuelto > 0 && `devoluciones ${formatearPrecio(netas.devuelto)}`,
+            netas.notasCredito > 0 && `notas crédito ${formatearPrecio(netas.notasCredito)}`,
+            netas.notasDebito > 0 && `notas débito +${formatearPrecio(netas.notasDebito)}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          icono={Undo2}
+          tono="bg-red-500/15 text-red-400"
+        />
+      )}
       <Cifra
         label="Ventas (salidas)"
         valor={num(r.ventas)}

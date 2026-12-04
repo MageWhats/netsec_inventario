@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { fechaIso } from '@/lib/exportar'
 import { traerTodo } from '@/lib/paginar'
 
 export interface ResumenMes {
@@ -10,8 +11,11 @@ export interface ResumenMes {
   entradas: number
   /** Unidades despachadas a clientes (movimientos de salida, sin ajustes) */
   salidas: number
+  /** Ventas netas: lo vendido menos devoluciones y notas crédito, más notas débito */
   ventas: number
   numeroVentas: number
+  /** Lo que bajó las ventas: devoluciones y notas crédito (menos notas débito) */
+  descontado: number
 }
 
 const etiquetaMes = new Intl.DateTimeFormat('es-CO', { month: 'short', year: '2-digit' })
@@ -36,19 +40,25 @@ export function useResumenMensual(meses = 6) {
           salidas: 0,
           ventas: 0,
           numeroVentas: 0,
+          descontado: 0,
         })
       }
 
-      const { filas } = await traerTodo((inicio, fin) =>
-        supabase
-          .from('movimientos_resumen')
-          .select('tipo, fecha, unidades, total_venta')
-          .in('tipo', ['entrada', 'salida'])
-          .is('anulado_at', null)
-          .gte('fecha', desde.toISOString())
-          .order('id')
-          .range(inicio, fin),
-      )
+      const [{ filas }, netas] = await Promise.all([
+        traerTodo((inicio, fin) =>
+          supabase
+            .from('movimientos_resumen')
+            .select('tipo, fecha, unidades')
+            .in('tipo', ['entrada', 'salida'])
+            .is('anulado_at', null)
+            .gte('fecha', desde.toISOString())
+            .order('id')
+            .range(inicio, fin),
+        ),
+        // Ventas netas de devoluciones y notas (migración 0031), igual que el estado de resultados
+        supabase.rpc('ventas_netas', { p_desde: fechaIso(desde), p_hasta: fechaIso(hoy) }),
+      ])
+      if (netas.error) throw netas.error
 
       for (const m of filas) {
         const mes = resumen.get(claveMes(new Date(m.fecha)))
@@ -57,9 +67,14 @@ export function useResumenMensual(meses = 6) {
           mes.entradas += m.unidades
         } else {
           mes.salidas += m.unidades
-          mes.ventas += m.total_venta
-          mes.numeroVentas += 1
         }
+      }
+      for (const n of netas.data) {
+        const mes = resumen.get(n.mes.slice(0, 7))
+        if (!mes) continue
+        mes.ventas = Number(n.neto)
+        mes.numeroVentas = n.ventas
+        mes.descontado = Number(n.bruto) - Number(n.neto)
       }
       return [...resumen.values()]
     },
@@ -85,23 +100,37 @@ export function useMasVendidosDelMes(limite = 5) {
         supabase
           .from('movimiento_items')
           .select(
-            'id, cantidad, precio_unitario, producto:productos(id, nombre, sku), movimiento:movimientos!inner(tipo, fecha)',
+            'id, cantidad, precio_unitario, producto:productos(id, nombre, sku), movimiento:movimientos!inner(tipo, fecha, motivo)',
           )
-          .eq('movimiento.tipo', 'salida')
+          // Ventas y devoluciones de clientes: lo devuelto no cuenta como vendido
+          .or('tipo.eq.salida,motivo.eq.devolucion_cliente', { referencedTable: 'movimiento' })
           .is('movimiento.anulado_at', null)
+          .is('movimiento.anula_id', null)
           .gte('movimiento.fecha', inicioMes.toISOString())
           .order('id')
           .range(inicio, fin),
       )
 
-      const porProducto = new Map<string, ProductoVendido>()
+      const porProducto = new Map<string, ProductoVendido & { devueltas: number }>()
       for (const l of filas) {
-        const p = porProducto.get(l.producto.id) ?? { ...l.producto, unidades: 0, total: 0 }
-        p.unidades += l.cantidad
-        p.total += l.cantidad * (l.precio_unitario ?? 0)
+        const p = porProducto.get(l.producto.id) ?? { ...l.producto, unidades: 0, total: 0, devueltas: 0 }
+        if (l.movimiento.tipo === 'salida') {
+          p.unidades += l.cantidad
+          p.total += l.cantidad * (l.precio_unitario ?? 0)
+        } else {
+          p.devueltas += l.cantidad
+        }
         porProducto.set(p.id, p)
       }
-      return [...porProducto.values()].sort((a, b) => b.unidades - a.unidades || b.total - a.total).slice(0, limite)
+      // Lo devuelto se descuenta al precio promedio al que se vendió en el mes
+      const netos = [...porProducto.values()]
+        .map(({ devueltas, ...p }) => ({
+          ...p,
+          unidades: p.unidades - devueltas,
+          total: p.unidades > 0 ? p.total * Math.max(p.unidades - devueltas, 0) / p.unidades : 0,
+        }))
+        .filter((p) => p.unidades > 0)
+      return netos.sort((a, b) => b.unidades - a.unidades || b.total - a.total).slice(0, limite)
     },
   })
 }

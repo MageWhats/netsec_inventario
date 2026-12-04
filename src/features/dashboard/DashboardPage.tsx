@@ -166,6 +166,7 @@ export function DashboardPage() {
             mesActual && (
               <>
                 {mesActual.numeroVentas} {mesActual.numeroVentas === 1 ? 'salida' : 'salidas'}
+                {mesActual.descontado > 0 && ` · −${formatearPrecioCompacto(mesActual.descontado)} en devoluciones y notas`}
                 {mesAnterior && <Variacion actual={mesActual.ventas} anterior={mesAnterior.ventas} />}
               </>
             )
