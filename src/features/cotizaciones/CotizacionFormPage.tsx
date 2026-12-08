@@ -333,7 +333,7 @@ function Formulario({ cotizacion }: { cotizacion: CotizacionDetalle | null }) {
             <span className="text-lg font-semibold">{formatearPrecio(total)}</span>
           </div>
           <div className="flex gap-3">
-            <Link to={volver} className="btn btn-secondary">
+            <Link to={volver} replace className="btn btn-secondary">
               Cancelar
             </Link>
             <button type="submit" disabled={guardar.isPending} className="btn btn-primary">

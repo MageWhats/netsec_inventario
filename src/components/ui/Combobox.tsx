@@ -1,4 +1,4 @@
-import { ChevronDown, X } from 'lucide-react'
+import { ChevronDown, Plus, X } from 'lucide-react'
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 interface ComboboxProps<T> {
@@ -24,6 +24,8 @@ interface ComboboxProps<T> {
   maxResults?: number
   autoFocus?: boolean
   id?: string
+  /** Opción fija al final de la lista para crear un elemento nuevo (recibe lo escrito) */
+  crear?: { label: string; onCrear: (texto: string) => void }
 }
 
 export function Combobox<T>({
@@ -42,6 +44,7 @@ export function Combobox<T>({
   maxResults = 30,
   autoFocus,
   id,
+  crear,
 }: ComboboxProps<T>) {
   const listId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -68,6 +71,14 @@ export function Combobox<T>({
     }
   }
 
+  function crearNuevo() {
+    const escrito = texto.trim()
+    setAbierto(false)
+    setTexto('')
+    inputRef.current?.blur()
+    crear?.onCrear(escrito)
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -81,6 +92,7 @@ export function Combobox<T>({
       const exacto = texto.trim() ? exactMatch?.(items, texto.trim()) : undefined
       const item = exacto ?? resultados[resaltado]
       if (item) seleccionar(item)
+      else if (crear) crearNuevo()
     } else if (e.key === 'Escape') {
       setAbierto(false)
     }
@@ -135,7 +147,7 @@ export function Combobox<T>({
           role="listbox"
           className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-brand-border bg-brand-card py-1 shadow-xl"
         >
-          {resultados.length === 0 ? (
+          {resultados.length === 0 && !crear ? (
             <li className="px-3 py-2 text-sm text-slate-500">{emptyText}</li>
           ) : (
             resultados.map((item, i) => {
@@ -162,6 +174,23 @@ export function Combobox<T>({
                 </li>
               )
             })
+          )}
+          {crear && (
+            <li
+              role="option"
+              aria-selected={false}
+              onMouseDown={(e) => {
+                e.preventDefault()
+                crearNuevo()
+              }}
+              className="sticky bottom-0 flex cursor-pointer items-center gap-2 border-t border-brand-border bg-brand-card px-3 py-2 text-sm text-brand-cyan hover:bg-brand-accent/15"
+            >
+              <Plus className="size-4 shrink-0" />
+              <span className="truncate">
+                {crear.label}
+                {texto.trim() && <> «{texto.trim()}»</>}
+              </span>
+            </li>
           )}
         </ul>
       )}

@@ -16,6 +16,7 @@ import { OtrosRoles } from '@/features/terceros/components/OtrosRoles'
 import { TerceroFormModal } from '@/features/terceros/components/TerceroFormModal'
 import { useCliente, useSerialesCliente } from './api'
 import { etiquetaDocumento } from './schema'
+import { useTituloPestana } from '@/app/pestanas'
 
 export function ClienteDetallePage() {
   const { id = '' } = useParams()
@@ -23,6 +24,8 @@ export function ClienteDetallePage() {
   const grupo = useGrupoDe('cliente', id)
   const [editando, setEditando] = useState(false)
   const { esAdmin, puedeOperar, verCostos, verContabilidad } = usePermisos()
+
+  useTituloPestana(cliente?.nombre)
 
   if (isLoading) return <LoadingBlock />
 

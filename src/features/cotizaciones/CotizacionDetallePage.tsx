@@ -13,6 +13,7 @@ import { formatearFecha, formatearPrecio } from '@/lib/format'
 import { formatearFechaCorta } from '@/lib/garantia'
 import { formatearCotizacion, useCotizacion, useRechazarCotizacion } from './api'
 import { EstadoCotizacionBadge } from './components/EstadoCotizacionBadge'
+import { useTituloPestana } from '@/app/pestanas'
 
 export function CotizacionDetallePage() {
   const { id = '' } = useParams()
@@ -23,6 +24,8 @@ export function CotizacionDetallePage() {
   const [confirmarRechazo, setConfirmarRechazo] = useState(false)
   const [generandoPdf, setGenerandoPdf] = useState<'descargar' | 'imprimir' | null>(null)
   const [errorPdf, setErrorPdf] = useState<string | null>(null)
+
+  useTituloPestana(cotizacion && formatearCotizacion(cotizacion))
 
   if (isLoading) return <LoadingBlock />
   if (error || !cotizacion) {

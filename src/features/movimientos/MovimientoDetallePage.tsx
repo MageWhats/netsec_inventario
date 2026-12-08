@@ -21,6 +21,7 @@ import { PagosEntrada } from './components/PagosEntrada'
 import { TipoMovimientoBadge } from './components/MovimientosTabla'
 import { agruparPorProducto, tituloDocumento } from './detalle'
 import { describirMotivo, esAjuste, formatearNumero, tiposMovimiento } from './tipos'
+import { useTituloPestana } from '@/app/pestanas'
 
 export function MovimientoDetallePage() {
   const { id = '' } = useParams()
@@ -36,6 +37,8 @@ export function MovimientoDetallePage() {
   const [generandoPdf, setGenerandoPdf] = useState<'descargar' | 'imprimir' | null>(null)
   const [errorPdf, setErrorPdf] = useState<string | null>(null)
   const [anulando, setAnulando] = useState(false)
+
+  useTituloPestana(movimiento && `${tiposMovimiento[movimiento.tipo].label} ${formatearNumero(movimiento)}`)
 
   if (isLoading) return <LoadingBlock />
 

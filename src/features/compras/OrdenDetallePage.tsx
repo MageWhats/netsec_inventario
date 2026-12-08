@@ -12,6 +12,7 @@ import { formatearFecha, formatearPrecio } from '@/lib/format'
 import { formatearFechaCorta } from '@/lib/garantia'
 import { estaAtrasada, formatearOrden, useCancelarOrden, useOrden } from './api'
 import { AvanceOrden, EstadoOrdenBadge } from './components/badges'
+import { useTituloPestana } from '@/app/pestanas'
 
 export function OrdenDetallePage() {
   const { id = '' } = useParams()
@@ -21,6 +22,8 @@ export function OrdenDetallePage() {
   const { esAdmin } = usePermisos()
   const [confirmarCancelar, setConfirmarCancelar] = useState(false)
   const [generandoPdf, setGenerandoPdf] = useState(false)
+
+  useTituloPestana(orden && formatearOrden(orden))
 
   if (isLoading) return <LoadingBlock />
   if (error || !orden) {

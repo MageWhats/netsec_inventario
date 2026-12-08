@@ -25,6 +25,8 @@ import {
   type OpcionTercero,
   type TipoManual,
 } from './api'
+import { useCambiosPestana, useTituloPestana } from '@/app/pestanas'
+import { TerceroFormModal } from '@/features/terceros/components/TerceroFormModal'
 import { SelectorCuenta, SelectorTercero } from './components/Selectores'
 
 interface Linea {
@@ -134,6 +136,12 @@ function ComprobanteForm({ edicion }: { edicion?: Edicion }) {
   )
   const [lineas, setLineas] = useState<Linea[]>(() => edicion?.lineas ?? [lineaVacia(), lineaVacia()])
   const [intento, setIntento] = useState(false)
+  useCambiosPestana(
+    !edicion && (Boolean(descripcion.trim() && descripcion !== 'Saldos iniciales de la contabilidad') || lineas.some((l) => l.cuenta)),
+  )
+  useTituloPestana(edicion && `Editar ${edicion.etiqueta}`)
+  /** Tercero nuevo desde el buscador de una línea: lo escrito (nombre o documento) y a qué línea va */
+  const [creandoTercero, setCreandoTercero] = useState<{ clave: number; texto: string } | null>(null)
 
   const porCodigo = useMemo(() => new Map((cuentas.data ?? []).map((c) => [c.codigo, c])), [cuentas.data])
   const inicio = config.data?.fecha_inicio ?? null
@@ -303,6 +311,7 @@ function ComprobanteForm({ edicion }: { edicion?: Edicion }) {
                     opciones={terceros.data ?? []}
                     value={l.tercero}
                     onChange={(t) => actualizar(l.clave, { tercero: t && { clase: t.clase, id: t.id } })}
+                    onCrear={(texto) => setCreandoTercero({ clave: l.clave, texto })}
                   />
                 </FormField>
                 <FormField label="Detalle">
@@ -393,6 +402,7 @@ function ComprobanteForm({ edicion }: { edicion?: Edicion }) {
           <div className="flex gap-2">
             <Link
               to={edicion ? `/contabilidad/comprobantes/${edicion.id}` : '/contabilidad'}
+              replace
               className="btn btn-secondary"
             >
               Cancelar
@@ -409,6 +419,26 @@ function ComprobanteForm({ edicion }: { edicion?: Edicion }) {
           )}
         </div>
       </form>
+
+      <TerceroFormModal
+        open={creandoTercero !== null}
+        onClose={() => setCreandoTercero(null)}
+        // Lo escrito en el buscador: si son números es el documento; si no, el nombre. Por defecto, otro tercero
+        inicial={
+          creandoTercero
+            ? {
+                es_cliente: false,
+                es_proveedor: false,
+                ...(/^[\d.\-\s]+$/.test(creandoTercero.texto)
+                  ? { documento: creandoTercero.texto.replace(/[.\s]/g, '') }
+                  : { nombre: creandoTercero.texto }),
+              }
+            : undefined
+        }
+        onSaved={(id, clase) => {
+          if (creandoTercero) actualizar(creandoTercero.clave, { tercero: { clase, id } })
+        }}
+      />
     </>
   )
 }

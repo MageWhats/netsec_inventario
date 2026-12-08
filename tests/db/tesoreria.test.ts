@@ -74,7 +74,7 @@ describe('cuentas de tesorería', () => {
     expect(
       await como(db, 'contador', "select cuenta from public.parametros_contables where clave = 'bancos'"),
     ).toEqual([{ cuenta: '11100501' }])
-    expect(await cuentaDe("public.crear_cuenta_tesoreria('Caja menor', 'caja')")).toBe('110510')
+    expect(await cuentaDe("public.crear_cuenta_tesoreria('Caja menor', 'caja')")).toBe('11051001')
     expect(await error(como(db, 'lectura', "select public.crear_cuenta_tesoreria('X banco', 'banco')"))).toMatch(/contadora/)
   })
 

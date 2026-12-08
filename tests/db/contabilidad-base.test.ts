@@ -97,7 +97,7 @@ describe('plan de cuentas', () => {
     )
     expect(
       await error(
-        como(db, 'contador', `insert into public.cuentas (codigo, nombre, naturaleza) values ('112005', 'Sin padre', 'debito')`),
+        como(db, 'contador', `insert into public.cuentas (codigo, nombre, naturaleza) values ('11059901', 'Sin padre', 'debito')`),
       ),
     ).toMatch(/padre/)
     expect(
@@ -105,7 +105,7 @@ describe('plan de cuentas', () => {
     ).toMatch(/permission denied/)
     expect(
       await error(
-        como(db, 'lectura', `insert into public.cuentas (codigo, nombre, naturaleza) values ('111010', 'X', 'debito')`),
+        como(db, 'lectura', `insert into public.cuentas (codigo, nombre, naturaleza) values ('11101001', 'X', 'debito')`),
       ),
     ).toMatch(/row-level security/)
   })

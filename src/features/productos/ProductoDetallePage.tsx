@@ -13,6 +13,7 @@ import { KardexSection } from './components/KardexSection'
 import { ProductoFormModal } from './components/ProductoFormModal'
 import { StockBadge, TipoControlBadge } from './components/badges'
 import { UnidadesSection } from './components/UnidadesSection'
+import { useTituloPestana } from '@/app/pestanas'
 
 export function ProductoDetallePage() {
   const { id = '' } = useParams()
@@ -20,6 +21,8 @@ export function ProductoDetallePage() {
   const { esAdmin, puedeOperar, verCostos } = usePermisos()
   const [editando, setEditando] = useState(false)
   const [cambiandoActivo, setCambiandoActivo] = useState(false)
+
+  useTituloPestana(producto?.nombre)
 
   if (isLoading) return <LoadingBlock />
 

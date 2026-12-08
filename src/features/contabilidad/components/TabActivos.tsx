@@ -184,9 +184,15 @@ function ActivoForm({ activo, onClose }: { activo: ActivoConDepreciacion | null;
   const guardar = useGuardarActivo()
   const cuentas = useCuentas()
   const conDepreciaciones = Boolean(activo && activo.depreciado > activo.depreciacion_inicial)
-  const disponibles = useMemo(() => (cuentas.data ?? []).filter((c) => c.codigo.startsWith('15') && !c.codigo.startsWith('1592')), [cuentas.data])
+  // Solo cuentas de último nivel del grupo 15 (con el PUC completo, la 1528 tiene subcuentas)
+  const disponibles = useMemo(() => {
+    const todas = (cuentas.data ?? []).filter((c) => c.codigo.startsWith('15') && !c.codigo.startsWith('1592') && c.activa)
+    return todas.filter((c) => !todas.some((h) => h.padre === c.codigo))
+  }, [cuentas.data])
   const [nombre, setNombre] = useState(activo?.nombre ?? '')
-  const [cuenta, setCuenta] = useState(activo?.cuenta ?? '1528')
+  const [cuentaElegida, setCuenta] = useState(activo?.cuenta ?? '')
+  // Por defecto, equipo de cómputo: la 1528 o su primera subcuenta
+  const cuenta = cuentaElegida || (disponibles.find((c) => c.codigo.startsWith('1528'))?.codigo ?? '')
   const [fecha, setFecha] = useState(activo?.fecha_compra ?? fechaIso(new Date()))
   const [costo, setCosto] = useState(activo?.costo ?? Number.NaN)
   const [residual, setResidual] = useState(activo?.valor_residual ?? 0)

@@ -37,15 +37,17 @@ export function TabCuentas() {
   const { llevaContabilidad } = usePermisos()
   const { data: cuentas = [], isLoading, error } = useCuentas()
   const [busqueda, setBusqueda] = useState('')
+  // Con el PUC completo son más de 2.300 cuentas: se puede ver solo hasta un nivel; al buscar se ven todas
+  const [nivel, setNivel] = useState(5)
   const [edicion, setEdicion] = useState<Edicion>(null)
 
   const conHijas = useMemo(() => codigosConHijas(cuentas), [cuentas])
   const filas = useMemo(() => {
     const t = busqueda.trim().toLowerCase()
     const todas = cuentas.map((c) => ({ ...c, hoja: !conHijas.has(c.codigo) }))
-    if (!t) return todas
+    if (!t) return todas.filter((c) => c.nivel <= nivel)
     return todas.filter((c) => c.codigo.startsWith(t) || c.nombre.toLowerCase().includes(t))
-  }, [cuentas, conHijas, busqueda])
+  }, [cuentas, conHijas, busqueda, nivel])
 
   if (isLoading) return <LoadingBlock />
   if (error) return <p className="text-sm text-red-400">{mensajeError(error)}</p>
@@ -63,6 +65,21 @@ export function TabCuentas() {
             aria-label="Buscar cuenta"
           />
         </label>
+        <select
+          value={nivel}
+          onChange={(e) => setNivel(Number(e.target.value))}
+          disabled={Boolean(busqueda.trim())}
+          className="input w-44"
+          aria-label="Mostrar hasta el nivel"
+          title={busqueda.trim() ? 'Al buscar se muestran todos los niveles' : undefined}
+        >
+          {Object.entries(NIVELES).map(([n, label]) => (
+            <option key={n} value={n}>
+              Hasta {label.toLowerCase()}
+            </option>
+          ))}
+        </select>
+        <p className="text-xs text-slate-500">{filas.length.toLocaleString('es-CO')} cuentas</p>
         <MenuExportar
           documento={() => ({
             titulo: 'Plan de cuentas',

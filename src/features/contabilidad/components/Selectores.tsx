@@ -59,10 +59,12 @@ interface SelectorTerceroProps {
   value: { clase: OpcionTercero['clase']; id: string } | null
   onChange: (tercero: OpcionTercero | null) => void
   id?: string
+  /** Si se pasa, la lista ofrece crear un tercero nuevo con lo que se escribió */
+  onCrear?: (texto: string) => void
 }
 
 /** Clientes, proveedores y otros terceros en una sola lista */
-export function SelectorTercero({ opciones, value, onChange, id }: SelectorTerceroProps) {
+export function SelectorTercero({ opciones, value, onChange, id, onCrear }: SelectorTerceroProps) {
   const seleccionado = value ? (opciones.find((o) => o.clase === value.clase && o.id === value.id) ?? null) : null
   return (
     <Combobox
@@ -84,6 +86,7 @@ export function SelectorTercero({ opciones, value, onChange, id }: SelectorTerce
       value={seleccionado}
       onChange={onChange}
       placeholder="Nombre o documento"
+      crear={onCrear && { label: 'Crear tercero', onCrear }}
     />
   )
 }

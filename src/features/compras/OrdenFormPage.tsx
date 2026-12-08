@@ -243,7 +243,7 @@ function Formulario({ orden }: { orden: OrdenDetalle | null }) {
             <span className="text-lg font-semibold">{formatearPrecio(total)}</span>
           </div>
           <div className="flex gap-3">
-            <Link to={orden ? `/compras/${orden.id}` : '/compras'} className="btn btn-secondary">
+            <Link to={orden ? `/compras/${orden.id}` : '/compras'} replace className="btn btn-secondary">
               Cancelar
             </Link>
             <button type="submit" disabled={guardar.isPending} className="btn btn-primary">

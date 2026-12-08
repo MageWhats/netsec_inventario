@@ -170,7 +170,7 @@ function NuevaForm({ onClose }: { onClose: () => void }) {
         </FormField>
       ) : (
         <p className="text-xs text-slate-500">
-          Se crea su auxiliar en el PUC: {tipo === 'banco' ? 'bajo 111005 (11100501, 11100502…)' : 'bajo 1105 (110510, 110515…)'}.
+          Se crea su auxiliar en el PUC: {tipo === 'banco' ? 'bajo 111005 (11100501, 11100502…)' : 'bajo 110510 Cajas menores (11051001, 11051002…)'}.
           Si 111005 ya tiene movimientos, no admite auxiliares: usa entonces una cuenta que ya exista.
         </p>
       )}

@@ -51,7 +51,7 @@ beforeAll(async () => {
       inicio,
       JSON.stringify([
         { cuenta: '110505', debito: 5_000_000 },
-        { cuenta: '1528', debito: 3_600_000 },
+        { cuenta: '152805', debito: 3_600_000 },
         { cuenta: '3105', credito: 8_600_000 },
       ]),
     ],
@@ -129,7 +129,7 @@ describe('activos fijos', () => {
       db,
       'contador',
       `insert into public.activos_fijos (nombre, cuenta, fecha_compra, costo, vida_util_meses, depreciacion_inicial)
-       values ('Computador portátil', '1528', $1::date, 3600000, 36, 500000) returning id`,
+       values ('Computador portátil', '152805', $1::date, 3600000, 36, 500000) returning id`,
       [compra.toISOString().slice(0, 10)],
     )
     expect(await como(db, 'contador', 'select public.depreciar_mes($1, $2) n', [anio, mes])).toEqual([{ n: 1 }])

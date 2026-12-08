@@ -162,6 +162,12 @@ Las migraciones están en `supabase/migrations/` y se ejecutan **en orden** en S
     inicio, los más vendidos y el reporte de ventas las usan, igual que el estado de resultados.
     **Ejecútala antes de subir el código:** sin ella el inicio no carga las ventas.
 
+32. `0032_puc_completo.sql`: **Plan Único de Cuentas completo** (Decreto 2650 de 1993, generado desde el Excel
+    *Plan Unico de Cuentas PUC Colombia*): clases, grupos, cuentas y subcuentas, sin los rangos libres ni las
+    subcuentas 99 de ajustes por inflación. Las cuentas existentes conservan su nombre; no se crean subcuentas bajo
+    cuentas en uso (con movimientos, parámetros, categorías de gasto, activos o cajas y bancos), que seguirán
+    recibiendo movimientos. Las cajas nuevas pasan a ser auxiliares de la 110510 Cajas menores.
+
 Las migraciones **0025, 0026 y 0027** se ejecutan en orden, después de la 0024.
 
 Reglas clave:
@@ -371,6 +377,13 @@ En producción el hosting ya sirve la app con HTTPS.
   banco. La ficha de la entrada muestra lo pagado y lo pendiente, y permite registrar pagos parciales.
 - **Importar productos** (Productos → Importar): plantilla descargable, vista previa con los errores de cada fila y
   stock inicial opcional.
+- **Pestañas:** cada página que se abre queda como una pestaña arriba del contenido y, al pasar a otra, la anterior
+  solo se oculta: una entrada a medio digitar, un comprobante con sus líneas o los filtros de un reporte siguen como
+  estaban. Cada ficha pone su nombre («Entrada NetE-000012», «CC-000003»); un punto ámbar marca los cambios sin
+  guardar y cerrar esa pestaña pide confirmación. Guardar o cancelar un formulario cierra su pestaña. Máximo 8
+  abiertas: se cierra la que hace más no se usa (nunca una con cambios).
+- **Crear terceros al vuelo:** en el buscador de terceros de un comprobante, *Crear tercero* abre el formulario con lo
+  escrito (nombre o documento) y lo deja elegido en la línea.
 - **Búsqueda global:** `Ctrl + K` (o el botón *Buscar*) encuentra productos, seriales, clientes, proveedores y
   movimientos por su número (`NetS-12`, `e7`…) desde cualquier pantalla.
 - **Tema claro u oscuro:** botón del sol / luna en el menú; cada navegador recuerda su elección.

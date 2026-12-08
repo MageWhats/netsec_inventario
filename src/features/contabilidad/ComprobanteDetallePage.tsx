@@ -15,12 +15,15 @@ import { formatearNumero } from '@/features/movimientos/tipos'
 import { TIPOS_COMPROBANTE, TIPOS_MANUALES, etiquetaComprobante, formatearDia, useAnularComprobante, useComprobante } from './api'
 import { columnasLineas } from './components/columnasLineas'
 import { TablaLineas } from './components/TablaLineas'
+import { useTituloPestana } from '@/app/pestanas'
 
 export function ComprobanteDetallePage() {
   const { id = '' } = useParams()
   const { data: comprobante, isLoading, error } = useComprobante(id)
   const { llevaContabilidad } = usePermisos()
   const [anulando, setAnulando] = useState(false)
+
+  useTituloPestana(comprobante && etiquetaComprobante(comprobante))
 
   if (isLoading) return <LoadingBlock />
   if (error) return <p className="text-sm text-red-400">{mensajeError(error)}</p>

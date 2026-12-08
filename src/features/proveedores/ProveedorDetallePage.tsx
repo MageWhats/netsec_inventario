@@ -12,6 +12,7 @@ import { useGrupoDe } from '@/features/terceros/api'
 import { OtrosRoles } from '@/features/terceros/components/OtrosRoles'
 import { TerceroFormModal } from '@/features/terceros/components/TerceroFormModal'
 import { useProveedor } from './api'
+import { useTituloPestana } from '@/app/pestanas'
 
 export function ProveedorDetallePage() {
   const { id = '' } = useParams()
@@ -20,6 +21,8 @@ export function ProveedorDetallePage() {
   const grupo = useGrupoDe('proveedor', id)
   const [editando, setEditando] = useState(false)
   const { esAdmin, puedeOperar, verContabilidad } = usePermisos()
+
+  useTituloPestana(proveedor?.nombre)
 
   if (isLoading) return <LoadingBlock />
 

@@ -19,13 +19,15 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useState } from 'react'
-import { Link, NavLink, Outlet, useNavigation } from 'react-router-dom'
+import { Link, NavLink, useNavigation } from 'react-router-dom'
 import { BusquedaGlobal } from '@/app/BusquedaGlobal'
 import { BotonTema } from '@/components/ui/BotonTema'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { abrirBusqueda, atajoBusqueda } from '@/lib/busqueda'
 import { LogoHorizontal } from '@/components/ui/Logo'
 import { useAuth } from '@/features/auth/auth-context'
 import { ROLES, usePerfil, usePermisos, type Permisos } from '@/features/auth/permisos'
+import { usePestanas, type Pestana } from './pestanas'
 
 interface NavItem {
   to: string
@@ -57,6 +59,7 @@ export function AppLayout() {
   const { data: perfil } = usePerfil()
   const permisos = usePermisos()
   const [open, setOpen] = useState(false)
+  const pestanas = usePestanas()
   // Cargando el código de otra página (rutas con carga diferida)
   const cargando = useNavigation().state === 'loading'
 
@@ -102,7 +105,8 @@ export function AppLayout() {
             .map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
-                to={to}
+                // Si la página ya está abierta en una pestaña, se vuelve a ella tal como quedó
+                to={pestanas.enlace(to)}
                 end={end}
                 onClick={() => setOpen(false)}
                 className={({ isActive }) =>
@@ -152,11 +156,132 @@ export function AppLayout() {
             <BotonTema className="rounded-lg p-2" />
           </div>
         </header>
-        <main className="flex-1 p-4 lg:p-8 print:p-0">
-          <Outlet />
-        </main>
+        <BarraPestanas
+          pestanas={pestanas.pestanas}
+          activa={pestanas.activa}
+          destino={pestanas.destino}
+          onCerrar={pestanas.cerrar}
+        />
+        <main className="flex-1 p-4 lg:p-8 print:p-0">{pestanas.contenido}</main>
         <BusquedaGlobal />
       </div>
     </div>
+  )
+}
+
+/** Singular de cada sección, para las pestañas de detalle («Movimiento», «Editar cotización»…) */
+const SECCIONES: Record<string, { singular: string; femenino?: boolean; icon: LucideIcon }> = {
+  productos: { singular: 'producto', icon: Package },
+  movimientos: { singular: 'movimiento', icon: ArrowLeftRight },
+  compras: { singular: 'orden de compra', femenino: true, icon: ShoppingCart },
+  cotizaciones: { singular: 'cotización', femenino: true, icon: FileText },
+  clientes: { singular: 'cliente', icon: Contact },
+  proveedores: { singular: 'proveedor', icon: Contact },
+  inventario: { singular: 'toma de inventario', femenino: true, icon: ClipboardCheck },
+  comprobantes: { singular: 'comprobante', icon: BookOpen },
+}
+
+const TIPOS_NUEVOS: Record<string, string> = {
+  entrada: 'Nueva entrada',
+  salida: 'Nueva salida',
+  ajuste_entrada: 'Nuevo ajuste +',
+  ajuste_salida: 'Nuevo ajuste −',
+}
+
+const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+
+/** Nombre e ícono de una pestaña por su ruta (la página puede darle un título más preciso) */
+function etiqueta(ruta: string): { label: string; icon: LucideIcon } {
+  const menu = navItems.find((n) => n.to === ruta)
+  if (menu) return { label: menu.label, icon: menu.icon }
+  const partes = ruta.split('/').filter(Boolean)
+  if (partes[0] === 'productos' && partes[1] === 'importar') return { label: 'Importar productos', icon: Package }
+  if (partes[0] === 'movimientos' && partes[1] === 'nuevo') {
+    return { label: TIPOS_NUEVOS[partes[2] ?? ''] ?? 'Nuevo movimiento', icon: ArrowLeftRight }
+  }
+  // /contabilidad/comprobantes/… se nombra por "comprobantes"
+  const seccion = partes[0] === 'contabilidad' && partes[1] === 'comprobantes' ? 'comprobantes' : partes[0]
+  const info = SECCIONES[seccion ?? '']
+  const padre = navItems.find((n) => n.to === `/${partes[0]}`)
+  const icon = info?.icon ?? padre?.icon ?? LayoutDashboard
+  if (!info) return { label: padre?.label ?? 'Página', icon }
+  const ultimo = partes.at(-1)
+  if (ultimo === 'editar') return { label: `Editar ${info.singular}`, icon }
+  if (ultimo === 'nueva' || ultimo === 'nuevo') return { label: `${info.femenino ? 'Nueva' : 'Nuevo'} ${info.singular}`, icon }
+  return { label: mayuscula(info.singular), icon }
+}
+
+/** Las páginas abiertas: se pasa de una a otra sin perder lo que se estaba haciendo */
+function BarraPestanas({
+  pestanas,
+  activa,
+  destino,
+  onCerrar,
+}: {
+  pestanas: Pestana[]
+  activa: string
+  destino: (l: Pestana['location']) => string
+  onCerrar: (p: Pestana) => void
+}) {
+  // Cerrar una pestaña con cambios sin guardar pide confirmación
+  const [porCerrar, setPorCerrar] = useState<Pestana | null>(null)
+  if (pestanas.length < 2) return null
+  return (
+    <>
+      <div
+        role="tablist"
+        aria-label="Páginas abiertas"
+        className="flex gap-1 overflow-x-auto border-b border-brand-border px-2 pt-2 print:hidden lg:px-6"
+      >
+        {pestanas.map((p) => {
+          const { label, icon: Icon } = etiqueta(p.clave)
+          const nombre = p.titulo ?? label
+          const esActiva = p.clave === activa
+          return (
+            <div
+              key={p.clave}
+              role="tab"
+              aria-selected={esActiva}
+              className={`group -mb-px flex shrink-0 items-center rounded-t-lg border border-b-0 text-sm ${
+                esActiva ? 'border-brand-border bg-brand-card text-slate-100' : 'border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Link to={destino(p.location)} className="flex max-w-56 items-center gap-2 py-1.5 pr-1 pl-3" title={nombre}>
+                <Icon className="size-3.5 shrink-0" />
+                <span className="truncate">{nombre}</span>
+                {p.cambios && <span className="size-1.5 shrink-0 rounded-full bg-amber-400" title="Cambios sin guardar" />}
+              </Link>
+              <button
+                type="button"
+                onClick={() => (p.cambios ? setPorCerrar(p) : onCerrar(p))}
+                className="mr-1 rounded p-1 text-slate-500 hover:bg-tinte/10 hover:text-slate-200"
+                aria-label={`Cerrar ${nombre}`}
+                title="Cerrar"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          )
+        })}
+      </div>
+      <ConfirmDialog
+        open={porCerrar !== null}
+        title="¿Descartar los cambios?"
+        confirmLabel="Descartar"
+        danger
+        onConfirm={() => {
+          if (porCerrar) onCerrar(porCerrar)
+          setPorCerrar(null)
+        }}
+        onClose={() => setPorCerrar(null)}
+      >
+        {porCerrar && (
+          <>
+            <strong>{porCerrar.titulo ?? etiqueta(porCerrar.clave).label}</strong> tiene cambios sin guardar. Si la
+            cierras, se pierden.
+          </>
+        )}
+      </ConfirmDialog>
+    </>
   )
 }

@@ -1,6 +1,7 @@
 import { ArrowLeft, FileText, PackageCheck, Plus, Save } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, Navigate, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useCambiosPestana, useTituloPestana } from '@/app/pestanas'
 import { Combobox } from '@/components/ui/Combobox'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { BotonEscanear, type ResultadoEscaneo } from '@/components/ui/Escaner'
@@ -258,13 +259,13 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
     if (p) setLineas([nuevaLinea(p, tipo, verCostos)])
   }
 
-  // ---- Cambios sin guardar: avisar antes de salir
-  const guardado = useRef(false)
+  // ---- Cambios sin guardar. Ir a otra página no los pierde (queda en su pestaña): se avisa al cerrar la
+  // pestaña, al cancelar y al cerrar o recargar el navegador
   const hayCambios = lineas.length > 0
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      hayCambios && !guardado.current && currentLocation.pathname !== nextLocation.pathname,
-  )
+  const [cancelando, setCancelando] = useState(false)
+  const salir = () => navigate(editando ? `/movimientos/${editando.id}` : '/movimientos', { replace: true })
+  useCambiosPestana(hayCambios)
+  useTituloPestana(editando ? `Editar ${formatearNumero(editando)}` : null)
   useEffect(() => {
     if (!hayCambios) return
     const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault()
@@ -379,7 +380,6 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
   function guardar() {
     const alGuardar = {
       onSuccess: (id: string) => {
-        guardado.current = true
         navigate(`/movimientos/${id}`, { replace: true, state: { creado: true } })
       },
     }
@@ -397,7 +397,6 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
         },
         {
           onSuccess: () => {
-            guardado.current = true
             navigate(`/movimientos/${editando.id}`, { replace: true, state: { editado: true } })
           },
         },
@@ -977,9 +976,10 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
             {mostrarErrores && !esValido && (
               <span className="text-sm text-red-400">Revisa los campos marcados.</span>
             )}
-            <Link to={editando ? `/movimientos/${editando.id}` : '/movimientos'} className="btn btn-secondary">
+            {/* Reemplaza la dirección: la pestaña del formulario se cierra */}
+            <button type="button" onClick={() => (hayCambios ? setCancelando(true) : salir())} className="btn btn-secondary">
               Cancelar
-            </Link>
+            </button>
             <button type="submit" className="btn btn-primary">
               <Save className="size-4" />
               {editando ? 'Guardar cambios' : `Registrar ${info.label.toLowerCase()}`}
@@ -1031,14 +1031,14 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
         </p>
       </ConfirmDialog>
 
-      {/* Salir con cambios sin guardar */}
+      {/* Cancelar con cambios sin guardar */}
       <ConfirmDialog
-        open={blocker.state === 'blocked'}
+        open={cancelando}
         title="¿Descartar el movimiento?"
         confirmLabel="Descartar"
         danger
-        onConfirm={() => blocker.proceed?.()}
-        onClose={() => blocker.reset?.()}
+        onConfirm={salir}
+        onClose={() => setCancelando(false)}
       >
         Tienes productos agregados que no se han registrado. Si sales, se perderán.
       </ConfirmDialog>

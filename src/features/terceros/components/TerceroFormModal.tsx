@@ -26,10 +26,13 @@ interface TerceroFormModalProps {
   onClose: () => void
   /** Si se pasa, edita ese tercero (y permite sumarle roles); si no, crea uno nuevo */
   grupo?: GrupoTercero | null
-  onSaved?: (id: string) => void
+  /** Al crear: lo que ya se sabe (p. ej. el nombre o el documento escrito en un buscador) */
+  inicial?: Partial<TerceroForm>
+  /** El tercero guardado: su id y en qué tabla quedó (cliente, proveedor u otro tercero) */
+  onSaved?: (id: string, clase: 'cliente' | 'proveedor' | 'tercero') => void
 }
 
-export function TerceroFormModal({ open, onClose, grupo, onSaved }: TerceroFormModalProps) {
+export function TerceroFormModal({ open, onClose, grupo, inicial, onSaved }: TerceroFormModalProps) {
   const { esAdmin } = usePermisos()
   const guardarCliente = useGuardarCliente()
   const guardarProveedor = useGuardarProveedor()
@@ -54,7 +57,11 @@ export function TerceroFormModal({ open, onClose, grupo, onSaved }: TerceroFormM
   useEffect(() => {
     if (!open) return
     // Clientes y proveedores son de admin; el contador solo crea otros terceros
-    reset(grupo ? grupoAFormulario(grupo) : esAdmin ? terceroVacio : { ...terceroVacio, es_cliente: false })
+    reset(
+      grupo
+        ? grupoAFormulario(grupo)
+        : { ...terceroVacio, ...(esAdmin ? {} : { es_cliente: false }), ...inicial },
+    )
     guardarCliente.reset()
     guardarProveedor.reset()
     guardarOtro.reset()
@@ -67,29 +74,29 @@ export function TerceroFormModal({ open, onClose, grupo, onSaved }: TerceroFormM
 
   async function onSubmit(f: TerceroForm) {
     const ids = { ...creados }
-    let primero: string | undefined
+    let primero: { id: string; clase: 'cliente' | 'proveedor' | 'tercero' } | undefined
     try {
       if (f.es_cliente) {
         ids.cliente = await guardarCliente.mutateAsync({
           id: grupo?.cliente?.id ?? ids.cliente,
           valores: formularioACliente(f),
         })
-        primero ??= ids.cliente
+        primero ??= { id: ids.cliente, clase: 'cliente' }
       }
       if (f.es_proveedor) {
         ids.proveedor = await guardarProveedor.mutateAsync({
           id: grupo?.proveedor?.id ?? ids.proveedor,
           valores: formularioAProveedor(f),
         })
-        primero ??= ids.proveedor
+        primero ??= { id: ids.proveedor, clase: 'proveedor' }
       }
       // Si ya era otro tercero y ahora suma un rol, su ficha contable se mantiene al día
       if ((!f.es_cliente && !f.es_proveedor) || grupo?.otro) {
         ids.otro = await guardarOtro.mutateAsync({ id: grupo?.otro?.id ?? ids.otro, valores: formularioAOtro(f) })
-        primero ??= ids.otro
+        primero ??= { id: ids.otro, clase: 'tercero' }
       }
       setCreados(ids)
-      if (primero) onSaved?.(primero)
+      if (primero) onSaved?.(primero.id, primero.clase)
       onClose()
     } catch {
       // El error queda en la mutación y se muestra en el formulario
