@@ -6,6 +6,7 @@ import { Modal } from '@/components/ui/Modal'
 import { usePermisos } from '@/features/auth/permisos'
 import { mensajeError } from '@/lib/errores'
 import { useAgregarColor, useProductos, type Producto } from '../api'
+import { InputNumero } from '@/components/ui/InputNumero'
 import { StockBadge } from './badges'
 
 /** Colores del mismo producto: stock de cada uno y opción de agregar otro */
@@ -123,22 +124,17 @@ export function AgregarColorModal({ open, onClose, producto }: { open: boolean; 
         </FormField>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField label="Costo inicial" hint="Referencia hasta la primera compra">
-            <input
-              type="number"
-              min={0}
-              step="any"
-              value={Number.isFinite(costo) ? costo : ''}
-              onChange={(e) => setCosto(e.target.valueAsNumber)}
+            <InputNumero
+              value={costo}
+              onChange={(v) => setCosto(v)}
               className="input"
             />
           </FormField>
           <FormField label="Stock mínimo">
-            <input
-              type="number"
-              min={0}
-              step={1}
-              value={Number.isFinite(minimo) ? minimo : ''}
-              onChange={(e) => setMinimo(e.target.valueAsNumber)}
+            <InputNumero
+              decimales={0}
+              value={minimo}
+              onChange={(v) => setMinimo(v)}
               className="input"
             />
           </FormField>

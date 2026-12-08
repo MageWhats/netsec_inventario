@@ -12,6 +12,7 @@ import { mensajeError } from '@/lib/errores'
 import { fechaIso, tablaDesdeColumnas } from '@/lib/exportar'
 import { etiquetaDocumento, useRegistrarTraslado, useTraslados, type Traslado } from '../api'
 import { AnularDocumentoModal, BadgeAnulado, SelectorCaja } from './Comunes'
+import { InputNumero } from '@/components/ui/InputNumero'
 
 /** Dinero que pasa de una caja o banco a otro: consignar el efectivo, retirar del banco… */
 export function TabTraslados() {
@@ -141,13 +142,9 @@ function TrasladoForm({ onClose }: { onClose: () => void }) {
           <SelectorCaja value={destino} onChange={setDestino} excluir={origen} />
         </FormField>
         <FormField label="Valor *" error={intento ? errores.valor : undefined}>
-          <input
-            type="number"
-            min={0}
-            step="any"
-            inputMode="decimal"
-            value={Number.isFinite(valor) ? valor : ''}
-            onChange={(e) => setValor(e.target.valueAsNumber)}
+          <InputNumero
+            value={valor}
+            onChange={(v) => setValor(v)}
             className="input"
           />
         </FormField>

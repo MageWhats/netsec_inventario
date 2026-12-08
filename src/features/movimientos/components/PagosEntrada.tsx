@@ -10,6 +10,7 @@ import { mensajeError } from '@/lib/errores'
 import { fechaIso } from '@/lib/exportar'
 import { formatearPrecio } from '@/lib/format'
 import { formatearFechaCorta } from '@/lib/garantia'
+import { InputNumero } from '@/components/ui/InputNumero'
 import { usePagarEntrada, usePagosEntrada, type PagoEntrada } from '../api'
 
 /** Lo que se le ha pagado al proveedor por una entrada (comprobantes de egreso) y lo pendiente */
@@ -166,12 +167,9 @@ function FormularioPago({ entradaId, pendiente, onClose }: { entradaId: string; 
           hint={`Pendiente: ${formatearPrecio(pendiente)}`}
           error={Number.isFinite(valor) && valor > pendiente ? 'No puede superar lo pendiente.' : undefined}
         >
-          <input
-            type="number"
-            min={0}
-            step="any"
-            value={Number.isFinite(valor) ? valor : ''}
-            onChange={(e) => setValor(e.target.valueAsNumber)}
+          <InputNumero
+            value={valor}
+            onChange={(v) => setValor(v)}
             className="input"
           />
         </FormField>

@@ -17,6 +17,7 @@ import {
   useParametros,
   type ConfiguracionContable,
 } from '../api'
+import { InputNumero } from '@/components/ui/InputNumero'
 
 /** Datos contables de la empresa y cuentas de los asientos automáticos */
 export function TabConfiguracion() {
@@ -117,13 +118,9 @@ function FormConfiguracion({ config }: { config: ConfiguracionContable }) {
           </p>
           <div className="mt-3 grid gap-4 sm:grid-cols-3">
             <FormField label="Tarifa general de IVA (%)">
-              <input
-                type="number"
-                min={0}
-                max={100}
-                step="0.01"
-                value={Number.isFinite(tarifaIva) ? tarifaIva : ''}
-                onChange={(e) => setTarifaIva(e.target.valueAsNumber)}
+              <InputNumero
+                value={tarifaIva}
+                onChange={(v) => setTarifaIva(v)}
                 className="input"
               />
             </FormField>
@@ -147,12 +144,10 @@ function FormConfiguracion({ config }: { config: ConfiguracionContable }) {
               />
             </FormField>
             <FormField label="Tarifa de ICA (por mil)" hint="Depende de la actividad">
-              <input
-                type="number"
-                min={0}
-                step="0.001"
-                value={Number.isFinite(tarifaIca) ? tarifaIca : ''}
-                onChange={(e) => setTarifaIca(e.target.valueAsNumber)}
+              <InputNumero
+                decimales={3}
+                value={tarifaIca}
+                onChange={(v) => setTarifaIca(v)}
                 className="input"
               />
             </FormField>

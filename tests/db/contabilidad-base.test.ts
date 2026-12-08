@@ -73,7 +73,7 @@ describe('rol contador', () => {
 })
 
 describe('plan de cuentas', () => {
-  it('trae las subcuentas aprobadas y la 3105 con su nombre nuevo', async () => {
+  it('trae las subcuentas aprobadas con su nombre del PUC (0033)', async () => {
     const filas = await como<{ codigo: string; nombre: string; padre: string }>(
       db,
       'contador',
@@ -81,11 +81,11 @@ describe('plan de cuentas', () => {
        where codigo in ('3105', '519535', '519540', '519545', '425095') order by codigo`,
     )
     expect(filas).toEqual([
-      { codigo: '3105', nombre: 'Aportes de los comerciantes', padre: '31' },
+      { codigo: '3105', nombre: 'Capital suscrito y pagado', padre: '31' },
       { codigo: '425095', nombre: 'Sobrantes de inventario', padre: '4250' },
-      { codigo: '519535', nombre: 'Faltantes de inventario', padre: '5195' },
-      { codigo: '519540', nombre: 'Garantías a clientes', padre: '5195' },
-      { codigo: '519545', nombre: 'Obsequios y muestras gratis', padre: '5195' },
+      { codigo: '519535', nombre: 'Combustibles y lubricantes', padre: '5195' },
+      { codigo: '519540', nombre: 'Envases y empaques', padre: '5195' },
+      { codigo: '519545', nombre: 'Taxis y buses', padre: '5195' },
     ])
   })
 
@@ -114,11 +114,11 @@ describe('plan de cuentas', () => {
     await como(
       db,
       'contador',
-      `insert into public.cuentas (codigo, nombre, naturaleza) values ('51954001', 'Garantías de equipos', 'debito')`,
+      `insert into public.cuentas (codigo, nombre, naturaleza) values ('5295950101', 'Garantías de equipos', 'debito')`,
     )
     expect(
       await como(db, 'contador', "select cuenta from public.parametros_contables where clave = 'garantias_clientes'"),
-    ).toEqual([{ cuenta: '51954001' }])
+    ).toEqual([{ cuenta: '5295950101' }])
   })
 })
 

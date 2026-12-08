@@ -27,6 +27,7 @@ import {
 } from './api'
 import { useCambiosPestana, useTituloPestana } from '@/app/pestanas'
 import { TerceroFormModal } from '@/features/terceros/components/TerceroFormModal'
+import { InputNumero } from '@/components/ui/InputNumero'
 import { SelectorCuenta, SelectorTercero } from './components/Selectores'
 
 interface Linea {
@@ -323,25 +324,17 @@ function ComprobanteForm({ edicion }: { edicion?: Edicion }) {
                   />
                 </FormField>
                 <FormField label="Débito">
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    inputMode="decimal"
-                    value={Number.isFinite(l.debito) ? l.debito : ''}
-                    onChange={(e) => actualizar(l.clave, { debito: e.target.valueAsNumber })}
+                  <InputNumero
+                    value={l.debito}
+                    onChange={(v) => actualizar(l.clave, { debito: v })}
                     onDoubleClick={() => cuadrarCon(l)}
                     className="input text-right tabular-nums"
                   />
                 </FormField>
                 <FormField label="Crédito">
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    inputMode="decimal"
-                    value={Number.isFinite(l.credito) ? l.credito : ''}
-                    onChange={(e) => actualizar(l.clave, { credito: e.target.valueAsNumber })}
+                  <InputNumero
+                    value={l.credito}
+                    onChange={(v) => actualizar(l.clave, { credito: v })}
                     onDoubleClick={() => cuadrarCon(l)}
                     className="input text-right tabular-nums"
                   />

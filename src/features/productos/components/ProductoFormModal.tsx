@@ -1,7 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Loader2, X } from 'lucide-react'
 import { useEffect, useState, type KeyboardEvent } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
+import { InputNumero } from '@/components/ui/InputNumero'
 import { BotonEscanear } from '@/components/ui/Escaner'
 import { FormField } from '@/components/ui/FormField'
 import { Modal } from '@/components/ui/Modal'
@@ -288,22 +289,34 @@ export function ProductoFormModal({ open, onClose, producto, onSaved }: Producto
                 : 'Referencia hasta la primera compra; después se promedia solo'
             }
           >
-            <input
-              type="number"
-              min={0}
-              step="any"
-              readOnly={editando}
-              className={`input ${editando ? 'cursor-not-allowed opacity-60' : ''}`}
-              {...register('precio_costo', { valueAsNumber: true })}
+            <Controller
+              control={control}
+              name="precio_costo"
+              render={({ field }) => (
+                <InputNumero
+                  readOnly={editando}
+                  className={`input ${editando ? 'cursor-not-allowed opacity-60' : ''}`}
+                  ref={field.ref}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                />
+              )}
             />
           </FormField>
           <FormField label="Precio de venta" error={errors.precio_venta?.message}>
-            <input
-              type="number"
-              min={0}
-              step="any"
-              className="input"
-              {...register('precio_venta', { valueAsNumber: true })}
+            <Controller
+              control={control}
+              name="precio_venta"
+              render={({ field }) => (
+                <InputNumero
+                  className="input"
+                  ref={field.ref}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                />
+              )}
             />
           </FormField>
           <FormField
@@ -311,12 +324,19 @@ export function ProductoFormModal({ open, onClose, producto, onSaved }: Producto
             error={errors.stock_minimo?.message}
             hint="Alerta cuando el stock baje de aquí"
           >
-            <input
-              type="number"
-              min={0}
-              step={1}
-              className="input"
-              {...register('stock_minimo', { valueAsNumber: true })}
+            <Controller
+              control={control}
+              name="stock_minimo"
+              render={({ field }) => (
+                <InputNumero
+                  className="input"
+                  decimales={0}
+                  ref={field.ref}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                />
+              )}
             />
           </FormField>
         </div>

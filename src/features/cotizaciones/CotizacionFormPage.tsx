@@ -20,6 +20,7 @@ import {
   validezPorDefecto,
   type CotizacionDetalle,
 } from './api'
+import { InputNumero } from '@/components/ui/InputNumero'
 
 interface LineaCotizacion {
   producto: Pick<Producto, 'id' | 'sku' | 'nombre'> & Partial<Pick<Producto, 'stock' | 'stock_minimo'>>
@@ -266,15 +267,12 @@ function Formulario({ cotizacion }: { cotizacion: CotizacionDetalle | null }) {
                     </div>
                     <label className="text-xs text-slate-400">
                       Cantidad
-                      <input
-                        type="number"
-                        min={1}
-                        step={1}
-                        inputMode="numeric"
-                        value={Number.isFinite(l.cantidad) ? l.cantidad : ''}
-                        onChange={(e) =>
+                      <InputNumero
+                        decimales={0}
+                        value={l.cantidad}
+                        onChange={(v) =>
                           cambiar(l.producto.id, {
-                            cantidad: e.target.valueAsNumber,
+                            cantidad: v,
                           })
                         }
                         className="input mt-1 w-24"
@@ -282,15 +280,11 @@ function Formulario({ cotizacion }: { cotizacion: CotizacionDetalle | null }) {
                     </label>
                     <label className="text-xs text-slate-400">
                       Precio unitario
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
-                        inputMode="decimal"
-                        value={Number.isFinite(l.precio) ? l.precio : ''}
-                        onChange={(e) =>
+                      <InputNumero
+                        value={l.precio}
+                        onChange={(v) =>
                           cambiar(l.producto.id, {
-                            precio: e.target.valueAsNumber,
+                            precio: v,
                           })
                         }
                         className="input mt-1 w-36"

@@ -2066,6 +2066,25 @@ export type Database = {
           movimientos_pendientes: number
         }[]
       }
+      gastos_del_periodo: {
+        Args: { p_desde: string; p_hasta: string }
+        Returns: {
+          asiento_id: string
+          comprobante_id: string
+          tipo: string
+          numero: number
+          fecha: string
+          cuenta: string
+          cuenta_nombre: string
+          grupo: string
+          grupo_nombre: string | null
+          concepto: string
+          tercero: string | null
+          gasto_id: string | null
+          movimiento_id: string | null
+          valor: number
+        }[]
+      }
       ventas_netas: {
         Args: { p_desde: string; p_hasta: string }
         Returns: {

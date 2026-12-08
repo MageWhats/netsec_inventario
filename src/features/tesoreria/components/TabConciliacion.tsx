@@ -18,6 +18,7 @@ import {
   useExtracto,
   useImportarExtracto,
 } from '../conciliacionApi'
+import { InputNumero } from '@/components/ui/InputNumero'
 import { leerExtracto, type ResultadoExtracto } from '../extracto'
 
 async function leerArchivo(archivo: File): Promise<Celda[][]> {
@@ -160,11 +161,10 @@ function Importar({ cuentaId, anio, mes, existe }: { cuentaId: string; anio: num
           {fuera > 0 && <p className="text-sm text-red-400">{fuera} movimientos no son de este mes: revisa el archivo o el mes elegido.</p>}
           <div className="flex flex-wrap items-end gap-3">
             <FormField label="Saldo inicial del extracto *">
-              <input
-                type="number"
-                step="any"
-                value={Number.isFinite(saldoInicial) ? saldoInicial : ''}
-                onChange={(e) => setSaldoInicial(e.target.valueAsNumber)}
+              <InputNumero
+                negativos
+                value={saldoInicial}
+                onChange={(v) => setSaldoInicial(v)}
                 className="input w-48"
               />
             </FormField>

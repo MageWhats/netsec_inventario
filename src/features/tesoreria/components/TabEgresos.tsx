@@ -21,6 +21,7 @@ import { mensajeError } from '@/lib/errores'
 import { fechaIso, tablaDesdeColumnas } from '@/lib/exportar'
 import { etiquetaDocumento, useEgresos, useRegistrarEgreso, type Egreso } from '../api'
 import { AnularDocumentoModal, BadgeAnulado, SelectorCaja } from './Comunes'
+import { InputNumero } from '@/components/ui/InputNumero'
 
 /** Atajos para los pagos más comunes que no son a proveedores */
 const ATAJOS = [
@@ -263,13 +264,9 @@ function EgresoForm({ onClose }: { onClose: () => void }) {
           <SelectorCaja value={caja} onChange={setCaja} />
         </FormField>
         <FormField label="Valor *" error={error('valor')}>
-          <input
-            type="number"
-            min={0}
-            step="any"
-            inputMode="decimal"
-            value={Number.isFinite(valor) ? valor : ''}
-            onChange={(e) => setValor(e.target.valueAsNumber)}
+          <InputNumero
+            value={valor}
+            onChange={(v) => setValor(v)}
             className="input"
           />
         </FormField>

@@ -168,6 +168,25 @@ Las migraciones están en `supabase/migrations/` y se ejecutan **en orden** en S
     cuentas en uso (con movimientos, parámetros, categorías de gasto, activos o cajas y bancos), que seguirán
     recibiendo movimientos. Las cajas nuevas pasan a ser auxiliares de la 110510 Cajas menores.
 
+33. `0033_nombres_puc.sql` (generada con `scripts/generar_nombres_puc.py`): las cuentas que existían toman su
+    **nombre oficial del PUC** (2205 Nacionales, 3105 Capital suscrito y pagado…). La app usaba 519535, 519540 y
+    519545 para faltantes, garantías y obsequios, que en el PUC son Combustibles, Envases y empaques, y Taxis y
+    buses: esos conceptos pasan a auxiliares de las subcuentas que les corresponden (53159501 Faltantes de
+    inventario, 52959501 Garantías a clientes, 52356001 Obsequios y muestras gratis) y sus asientos automáticos se
+    trasladan; lo registrado a mano en esas cuentas se queda. Se ejecuta después de la 0032 y se puede repetir.
+
+34. `0034_gastos_contables.sql`: **Tesorería → Gastos muestra todos los gastos** (clase 5) del período, vengan de
+    donde vengan: «Nuevo gasto», comprobantes contables, ajustes de inventario, depreciación o egresos
+    (`gastos_del_periodo()`). Sin lo anulado ni el cierre del ejercicio. Si la línea no dice el tercero, se toma el
+    de otra línea del mismo comprobante. **Ejecútala antes de subir el código.**
+
+**Auditoría:** `node scripts/auditar.mjs "<tabla>?<filtros>"` o `node scripts/auditar.mjs rpc/<función> '<json>'`
+consulta la base de producción con un usuario de rol *Solo lectura* (se niega a funcionar con otro rol). Solo hace
+consultas. Como el inicio de sesión tiene CAPTCHA, usa el token de una sesión del auditor: se inicia sesión con él en
+el navegador, se copia el token con la consola (F12) y se guarda en `.env.local` como `AUDITOR_REFRESH_TOKEN=…`
+(`copy(JSON.parse(sessionStorage.getItem('sb-vlvltmcgjsyslmelgjgu-auth-token')).refresh_token)`); luego se cierra
+esa pestaña sin cerrar sesión. Cada consulta renueva el token y guarda el nuevo.
+
 Las migraciones **0025, 0026 y 0027** se ejecutan en orden, después de la 0024.
 
 Reglas clave:

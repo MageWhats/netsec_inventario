@@ -8,6 +8,7 @@ import { mensajeError } from '@/lib/errores'
 import { formatearPrecio } from '@/lib/format'
 import { SelectorCaja } from '@/features/tesoreria/components/Comunes'
 import { metodosPago, useRegistrarPago, type MetodoPago, type VentaCredito } from '../api'
+import { InputNumero } from '@/components/ui/InputNumero'
 
 interface PagoModalProps {
   /** Venta a la que se abona; null cierra el modal */
@@ -86,13 +87,9 @@ function Formulario({ venta, onClose }: { venta: NonNullable<PagoModalProps['ven
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Valor del abono *" error={intento ? errorValor : undefined}>
           <div className="flex gap-2">
-            <input
-              type="number"
-              min={0}
-              step="any"
-              inputMode="decimal"
-              value={Number.isFinite(valor) ? valor : ''}
-              onChange={(e) => setValor(e.target.valueAsNumber)}
+            <InputNumero
+              value={valor}
+              onChange={(v) => setValor(v)}
               className="input"
               autoFocus
             />
@@ -123,14 +120,10 @@ function Formulario({ venta, onClose }: { venta: NonNullable<PagoModalProps['ven
           label="Retención que practicó el cliente"
           hint="Solo si es agente de retención: lo que descontó del pago (va a la 135515)"
         >
-          <input
-            type="number"
-            min={0}
-            step="any"
-            inputMode="decimal"
-            value={Number.isFinite(retencion) ? retencion : ''}
-            onChange={(e) => {
-              const r = e.target.valueAsNumber
+          <InputNumero
+            value={retencion}
+            onChange={(v) => {
+              const r = v
               setRetencion(r)
               // Si el valor cubría todo el saldo, el efectivo recibido baja en lo retenido
               if (valor === venta.saldo && Number.isFinite(r)) setValor(Math.max(venta.saldo - r, 0))

@@ -12,6 +12,7 @@ import {
 } from '../lineas'
 import { tiposMovimiento, type TipoMovimiento } from '../tipos'
 import { SerialesNuevosInput } from './SerialesNuevosInput'
+import { InputNumero } from '@/components/ui/InputNumero'
 import { UnidadesSelector } from './UnidadesSelector'
 
 interface LineaMovimientoProps {
@@ -127,13 +128,10 @@ export function LineaMovimiento({ tipo, linea, error, onChange, onRemove, devolu
         ) : (
           <label className="block text-xs text-slate-400">
             Cantidad
-            <input
-              type="number"
-              min={1}
-              step={1}
-              max={esEntrada ? undefined : producto.stock}
-              value={Number.isFinite(linea.cantidad) ? linea.cantidad : ''}
-              onChange={(e) => onChange({ cantidad: e.target.valueAsNumber })}
+            <InputNumero
+              decimales={0}
+              value={linea.cantidad}
+              onChange={(v) => onChange({ cantidad: v })}
               className="input mt-1 w-28"
             />
           </label>
@@ -146,10 +144,7 @@ export function LineaMovimiento({ tipo, linea, error, onChange, onRemove, devolu
               : costoFijo
                 ? 'Costo estimado (PEPS)'
                 : 'Costo unitario'}
-          <input
-            type="number"
-            min={0}
-            step="any"
+          <InputNumero
             readOnly={costoFijo}
             title={
               devolucion
@@ -158,20 +153,17 @@ export function LineaMovimiento({ tipo, linea, error, onChange, onRemove, devolu
                   ? 'Lo que sale del inventario toma el costo de las entradas más antiguas (PEPS); este valor es una estimación'
                   : undefined
             }
-            value={Number.isFinite(linea.valorUnitario) ? linea.valorUnitario : ''}
-            onChange={(e) => onChange({ valorUnitario: e.target.valueAsNumber })}
+            value={linea.valorUnitario}
+            onChange={(v) => onChange({ valorUnitario: v })}
             className={`input mt-1 w-40 ${costoFijo ? 'cursor-not-allowed opacity-60' : ''}`}
           />
         </label>
         {tipo === 'entrada' && (
           <label className="block text-xs text-slate-400">
             Descuento
-            <input
-              type="number"
-              min={0}
-              step="any"
-              value={Number.isFinite(linea.descuento) ? linea.descuento : ''}
-              onChange={(e) => onChange({ descuento: e.target.valueAsNumber })}
+            <InputNumero
+              value={linea.descuento}
+              onChange={(v) => onChange({ descuento: v })}
               placeholder="0"
               title="Lo que el proveedor rebajó en este producto (valor de toda la línea)"
               className="input mt-1 w-36"

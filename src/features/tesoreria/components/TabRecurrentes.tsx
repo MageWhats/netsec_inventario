@@ -16,6 +16,7 @@ import {
   type CategoriaGasto,
   type RecurrenteDetalle,
 } from '../gastosApi'
+import { InputNumero } from '@/components/ui/InputNumero'
 import { SelectorCaja } from './Comunes'
 
 /** Gastos que se repiten cada mes (arriendo, internet, software) y las categorías de gasto */
@@ -184,12 +185,9 @@ function RecurrenteForm({ recurrente, onClose }: { recurrente: RecurrenteDetalle
           </select>
         </FormField>
         <FormField label="Valor habitual *" error={error('valor')} hint="Al confirmarlo cada mes se usa este valor">
-          <input
-            type="number"
-            min={0}
-            step="any"
-            value={Number.isFinite(valor) ? valor : ''}
-            onChange={(e) => setValor(e.target.valueAsNumber)}
+          <InputNumero
+            value={valor}
+            onChange={(v) => setValor(v)}
             className="input"
           />
         </FormField>

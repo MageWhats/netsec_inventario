@@ -30,14 +30,12 @@ describe('PUC completo', () => {
     expect(await como(db, 'contador', "select 1 from public.cuentas where codigo in ('120599', '1260')")).toHaveLength(1)
   })
 
-  it('las cuentas en uso siguen recibiendo movimientos y las existentes conservan su nombre', async () => {
+  it('las cuentas en uso siguen recibiendo movimientos', async () => {
     // Parámetros de los asientos automáticos y categorías de gasto
     for (const codigo of ['1435', '2205', '2335', '4135', '4175', '6135', '5120', '5305', '1592', '5260']) {
       expect(await hoja(codigo), codigo).toBe(true)
     }
     expect(await hoja('1528')).toBe(false)
-    const [faltantes] = await como<{ nombre: string }>(db, 'contador', "select nombre from public.cuentas where codigo = '519535'")
-    expect(faltantes!.nombre).toBe('Faltantes de inventario')
     // Las nuevas de proveedores y cuentas por pagar exigen tercero
     const [acreedor] = await como<{ exige_tercero: boolean }>(
       db,

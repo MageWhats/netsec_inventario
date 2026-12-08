@@ -8,6 +8,7 @@ import { mensajeError } from '@/lib/errores'
 import { fechaIso } from '@/lib/exportar'
 import { formatearPrecio } from '@/lib/format'
 import { formatearFechaCorta } from '@/lib/garantia'
+import { InputNumero } from '@/components/ui/InputNumero'
 import { etiquetaNota, useAnularNota, useRegistrarNota, type NotaVenta } from '../api'
 
 type TipoNota = NotaVenta['tipo']
@@ -187,13 +188,9 @@ function NotaForm({ tipo, ventaId, saldo, onClose }: { tipo: TipoNota; ventaId: 
       <p className="text-sm text-slate-400">{TIPOS[tipo].ayuda}</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Valor *" error={intento ? errorValor : undefined}>
-          <input
-            type="number"
-            min={0}
-            step="any"
-            inputMode="decimal"
-            value={Number.isFinite(valor) ? valor : ''}
-            onChange={(e) => setValor(e.target.valueAsNumber)}
+          <InputNumero
+            value={valor}
+            onChange={(v) => setValor(v)}
             className="input"
             autoFocus
           />

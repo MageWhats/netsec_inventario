@@ -224,11 +224,11 @@ describe('asientos automáticos', () => {
     const ajuste = (tipo: string, motivo: string, cantidad: number) =>
       registrar(db, 'admin', tipo as 'ajuste_salida', [{ producto_id: p, cantidad }], { motivo })
     expect(await asiento(await ajuste('ajuste_salida', 'obsequio', 1))).toEqual([
-      ['519545', 2000, 0],
+      ['52356001', 2000, 0],
       ['1435', 0, 2000],
     ])
     expect(await asiento(await ajuste('ajuste_salida', 'faltante_conteo', 1))).toEqual([
-      ['519535', 2000, 0],
+      ['53159501', 2000, 0],
       ['1435', 0, 2000],
     ])
     expect(await asiento(await ajuste('ajuste_entrada', 'sobrante_conteo', 1))).toEqual([

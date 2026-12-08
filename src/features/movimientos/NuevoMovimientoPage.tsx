@@ -59,6 +59,7 @@ import {
   type MotivoAjuste,
   type TipoMovimiento,
 } from './tipos'
+import { InputNumero } from '@/components/ui/InputNumero'
 
 export function NuevoMovimientoPage() {
   const { tipo } = useParams()
@@ -734,12 +735,9 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
                 error={mostrarErrores ? erroresCabecera.descuento : undefined}
                 hint="Sobre el total de la factura: se reparte entre los productos. El de un solo producto va en su línea"
               >
-                <input
-                  type="number"
-                  min={0}
-                  step="any"
-                  value={Number.isFinite(descuento) ? descuento : ''}
-                  onChange={(e) => setDescuento(e.target.valueAsNumber)}
+                <InputNumero
+                  value={descuento}
+                  onChange={(v) => setDescuento(v)}
                   placeholder="0"
                   className="input"
                 />

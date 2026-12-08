@@ -1,13 +1,15 @@
-import { Ban, CalendarCheck, CircleDollarSign, Loader2, Plus, Wallet } from 'lucide-react'
+import { Ban, Building2, CalendarCheck, CircleDollarSign, Loader2, Plus, Receipt, Store, Wallet } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
 import { FormField } from '@/components/ui/FormField'
 import { Modal } from '@/components/ui/Modal'
 import { usePermisos } from '@/features/auth/permisos'
 import { metodosPago, type MetodoPago } from '@/features/cartera/api'
-import { formatearDia, formatearValor, useOpcionesTercero, type OpcionTercero } from '@/features/contabilidad/api'
+import { etiquetaComprobante, formatearDia, formatearValor, useOpcionesTercero, type OpcionTercero } from '@/features/contabilidad/api'
 import { SelectorTercero } from '@/features/contabilidad/components/Selectores'
 import { RangoFechas } from '@/features/reportes/components/RangoFechas'
+import { Ranking, type ItemRanking } from '@/features/reportes/components/resumen'
 import { Cifra, Reporte, TablaReporte, type Columna } from '@/features/reportes/components/TablaReporte'
 import { describirRango, rangoEsteMes, type Rango } from '@/features/reportes/rangos'
 import { mensajeError } from '@/lib/errores'
@@ -19,62 +21,131 @@ import {
   useCategoriasGasto,
   useConfirmarRecurrente,
   useGastos,
+  useGastosDelPeriodo,
   usePagarGasto,
   useRecurrentesPendientes,
   useRegistrarGasto,
+  ORIGENES_GASTO,
   type Gasto,
+  type GastoContable,
 } from '../gastosApi'
-import { BadgeAnulado, SelectorCaja } from './Comunes'
+import { InputNumero } from '@/components/ui/InputNumero'
+import { SelectorCaja } from './Comunes'
 
 const beneficiario = (g: Gasto) => g.proveedor?.nombre ?? g.tercero?.nombre ?? null
 
-/** Gastos del día a día por categoría: pagados de una caja o banco, o por pagar */
+/** Nombre corto de cada grupo de gastos del PUC */
+const GRUPOS: Record<string, string> = {
+  '51': 'Administración',
+  '52': 'Ventas',
+  '53': 'No operacionales',
+  '54': 'Impuesto de renta',
+  '59': 'Ganancias y pérdidas',
+}
+const nombreGrupo = (g: GastoContable) => GRUPOS[g.grupo] ?? g.grupo_nombre ?? g.grupo
+
+/**
+ * Todos los gastos del período (clase 5): los registrados aquí con «Nuevo gasto» y los que llegan por comprobantes
+ * contables, ajustes de inventario, depreciación o egresos. Los gastos de aquí se pueden pagar o anular.
+ */
 export function TabGastos() {
   const { llevaContabilidad } = usePermisos()
   const [rango, setRango] = useState<Rango>(rangoEsteMes)
-  const { data = [], isLoading, error } = useGastos(rango.desde, rango.hasta)
+  const contables = useGastosDelPeriodo(rango.desde, rango.hasta)
+  const documentos = useGastos(rango.desde, rango.hasta)
+  const [busqueda, setBusqueda] = useState('')
+  const [grupo, setGrupo] = useState('')
   const [nuevo, setNuevo] = useState(false)
   const [pagando, setPagando] = useState<Gasto | null>(null)
   const [anulando, setAnulando] = useState<Gasto | null>(null)
 
-  const vigentes = data.filter((g) => !g.anulado_at)
-  const total = vigentes.reduce((s, g) => s + g.valor, 0)
-  const porPagar = vigentes.filter(gastoPorPagar).reduce((s, g) => s + g.valor, 0)
+  const gastos = useMemo(() => contables.data ?? [], [contables.data])
+  const porId = useMemo(() => new Map((documentos.data ?? []).map((g) => [g.id, g])), [documentos.data])
+  const termino = busqueda.trim().toLowerCase()
+  const filas = useMemo(
+    () =>
+      gastos.filter(
+        (g) =>
+          (!grupo || g.grupo === grupo) &&
+          (!termino ||
+            [g.concepto, g.tercero, g.cuenta, g.cuenta_nombre].some((v) => v?.toLowerCase().includes(termino))),
+      ),
+    [gastos, grupo, termino],
+  )
 
-  const columnas: Columna<Gasto>[] = [
+  const total = filas.reduce((s, g) => s + g.valor, 0)
+  const porGrupo = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const g of gastos) m.set(g.grupo, (m.get(g.grupo) ?? 0) + g.valor)
+    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b))
+  }, [gastos])
+  const porCuenta = useMemo(() => {
+    const m = new Map<string, ItemRanking>()
+    for (const g of filas) {
+      const i = m.get(g.cuenta) ?? { clave: g.cuenta, nombre: `${g.cuenta} · ${g.cuenta_nombre}`, valor: 0, texto: '' }
+      i.valor += g.valor
+      m.set(g.cuenta, i)
+    }
+    return [...m.values()]
+      .sort((a, b) => b.valor - a.valor)
+      .slice(0, 4)
+      .map((i) => ({ ...i, texto: formatearValor(i.valor) }))
+  }, [filas])
+  const porPagar = (documentos.data ?? []).filter(gastoPorPagar).reduce((s, g) => s + g.valor, 0)
+
+  const estadoDe = (g: GastoContable) => {
+    const doc = g.gasto_id ? porId.get(g.gasto_id) : undefined
+    if (!doc) return null
+    return gastoPorPagar(doc) ? 'Por pagar' : `Pagado${doc.caja ? ` · ${doc.caja.nombre}` : doc.egreso ? ` · CE-${String(doc.egreso.numero).padStart(6, '0')}` : ''}`
+  }
+
+  const columnas: Columna<GastoContable>[] = [
+    { titulo: 'Fecha', valor: (g) => g.fecha, mostrar: (g) => formatearDia(g.fecha), className: 'whitespace-nowrap text-slate-400' },
     {
-      titulo: 'Gasto',
-      valor: (g) => etiquetaGasto(g.numero),
+      titulo: 'Documento',
+      valor: (g) => (g.gasto_id ? etiquetaGasto(porId.get(g.gasto_id)?.numero ?? 0) : etiquetaComprobante(g)),
       mostrar: (g) => (
-        <span className="flex items-center gap-2 font-mono">
-          {etiquetaGasto(g.numero)}
-          {g.anulado_at && <BadgeAnulado />}
+        <Link to={`/contabilidad/comprobantes/${g.comprobante_id}`} className="font-mono whitespace-nowrap hover:text-brand-cyan">
+          {etiquetaComprobante(g)}
+        </Link>
+      ),
+    },
+    {
+      titulo: 'Cuenta',
+      valor: (g) => `${g.cuenta} ${g.cuenta_nombre}`,
+      mostrar: (g) => (
+        <span className="block min-w-40">
+          <span className="block text-slate-200">{g.cuenta_nombre}</span>
+          <span className="font-mono text-xs text-slate-500">
+            {g.cuenta} · {nombreGrupo(g)}
+          </span>
         </span>
       ),
-      className: 'whitespace-nowrap text-slate-200',
     },
-    { titulo: 'Fecha', valor: (g) => g.fecha, mostrar: (g) => formatearDia(g.fecha), className: 'whitespace-nowrap text-slate-400' },
-    { titulo: 'Categoría', valor: (g) => g.categoria?.nombre ?? '' },
-    { titulo: 'Descripción', valor: (g) => g.descripcion, className: 'text-slate-300' },
-    { titulo: 'Beneficiario', valor: beneficiario, className: 'text-slate-400' },
+    { titulo: 'Concepto', valor: (g) => g.concepto, className: 'text-slate-300' },
+    { titulo: 'Tercero', valor: (g) => g.tercero, className: 'text-slate-400' },
     {
-      titulo: 'Estado',
-      valor: (g) => (g.anulado_at ? 'Anulado' : gastoPorPagar(g) ? 'Por pagar' : 'Pagado'),
-      mostrar: (g) =>
-        g.anulado_at ? (
-          ''
-        ) : gastoPorPagar(g) ? (
-          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-400">Por pagar</span>
-        ) : (
-          <span className="text-xs text-slate-400">
-            Pagado{g.caja ? ` · ${g.caja.nombre}` : g.egreso ? ` · CE-${String(g.egreso.numero).padStart(6, '0')}` : ''}
+      titulo: 'Origen',
+      valor: (g) => ORIGENES_GASTO[g.tipo]?.label ?? g.tipo,
+      mostrar: (g) => {
+        const origen = ORIGENES_GASTO[g.tipo]
+        const estado = estadoDe(g)
+        return (
+          <span className="flex flex-col items-start gap-1">
+            <span className={`rounded-full px-2 py-0.5 text-xs whitespace-nowrap ${origen?.clase ?? 'bg-slate-500/15 text-slate-300'}`}>
+              {origen?.label ?? g.tipo}
+            </span>
+            {estado && (
+              <span className={`text-xs ${estado === 'Por pagar' ? 'text-amber-400' : 'text-slate-500'}`}>{estado}</span>
+            )}
           </span>
-        ),
+        )
+      },
     },
     {
       titulo: 'Valor',
-      valor: (g) => (g.anulado_at ? 0 : g.valor),
-      mostrar: (g) => <span className={g.anulado_at ? 'line-through opacity-60' : ''}>{formatearValor(g.valor)}</span>,
+      valor: (g) => g.valor,
+      mostrar: (g) => <span className={g.valor < 0 ? 'text-emerald-400' : ''}>{formatearValor(g.valor)}</span>,
       numerica: true,
       total: formatearValor,
     },
@@ -83,28 +154,33 @@ export function TabGastos() {
           {
             titulo: '',
             valor: () => null,
-            mostrar: (g: Gasto) =>
-              !g.anulado_at && (
-                <span className="flex justify-end gap-1">
-                  {gastoPorPagar(g) && (
+            mostrar: (g: GastoContable) => {
+              const doc = g.gasto_id ? porId.get(g.gasto_id) : undefined
+              return (
+                doc && (
+                  <span className="flex justify-end gap-1">
+                    {gastoPorPagar(doc) && (
+                      <button
+                        onClick={() => setPagando(doc)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-tinte/5 hover:text-slate-200"
+                        title="Pagar"
+                        aria-label={`Pagar ${etiquetaGasto(doc.numero)}`}
+                      >
+                        <Wallet className="size-4" />
+                      </button>
+                    )}
                     <button
-                      onClick={() => setPagando(g)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-tinte/5 hover:text-slate-200"
-                      title="Pagar"
-                      aria-label={`Pagar ${etiquetaGasto(g.numero)}`}
+                      onClick={() => setAnulando(doc)}
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-tinte/5 hover:text-red-400"
+                      title="Anular"
+                      aria-label={`Anular ${etiquetaGasto(doc.numero)}`}
                     >
-                      <Wallet className="size-4" />
+                      <Ban className="size-4" />
                     </button>
-                  )}
-                  <button
-                    onClick={() => setAnulando(g)}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-tinte/5 hover:text-red-400"
-                    aria-label={`Anular ${etiquetaGasto(g.numero)}`}
-                  >
-                    <Ban className="size-4" />
-                  </button>
-                </span>
-              ),
+                  </span>
+                )
+              )
+            },
           },
         ]
       : []),
@@ -115,19 +191,40 @@ export function TabGastos() {
       {llevaContabilidad && <RecurrentesDelMes />}
       <Reporte
         titulo="Gastos"
-        subtitulo={describirRango(rango)}
-        cargando={isLoading}
-        error={error}
-        puedeExportar={data.length > 0}
+        subtitulo={[describirRango(rango), grupo && GRUPOS[grupo], termino && `«${busqueda.trim()}»`].filter(Boolean).join(' · ')}
+        cargando={contables.isLoading || documentos.isLoading}
+        error={contables.error ?? documentos.error}
+        puedeExportar={filas.length > 0}
         exportar={() => ({
           archivo: `gastos_${rango.desde}_a_${rango.hasta}`,
-          ...tablaDesdeColumnas(columnas.filter((c) => c.titulo), data),
+          ...tablaDesdeColumnas(columnas.filter((c) => c.titulo), filas),
         })}
         filtros={
           <>
             <RangoFechas valor={rango} onChange={setRango} />
+            <label className="text-xs text-slate-400">
+              Tipo de gasto
+              <select value={grupo} onChange={(e) => setGrupo(e.target.value)} className="input mt-1 w-44">
+                <option value="">Todos</option>
+                {porGrupo.map(([codigo]) => (
+                  <option key={codigo} value={codigo}>
+                    {GRUPOS[codigo] ?? codigo}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs text-slate-400">
+              Buscar
+              <input
+                type="search"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Concepto, tercero o cuenta"
+                className="input mt-1 w-56"
+              />
+            </label>
             {llevaContabilidad && (
-              <button onClick={() => setNuevo(true)} className="btn btn-primary">
+              <button onClick={() => setNuevo(true)} className="btn btn-primary self-end">
                 <Plus className="size-4" />
                 Nuevo gasto
               </button>
@@ -135,23 +232,41 @@ export function TabGastos() {
           </>
         }
         resumen={
-          vigentes.length > 0 && (
+          gastos.length > 0 && (
             <>
-              <Cifra label="Gastos del período" valor={formatearValor(total)} icono={CircleDollarSign} />
-              <Cifra label="Por pagar" valor={formatearValor(porPagar)} tono="bg-amber-500/15 text-amber-400" />
+              <Cifra
+                label={grupo || termino ? 'Gastos filtrados' : 'Gastos del período'}
+                valor={formatearValor(total)}
+                detalle={`${filas.length} ${filas.length === 1 ? 'registro' : 'registros'}`}
+                icono={CircleDollarSign}
+                tono="bg-red-500/15 text-red-400"
+              />
+              {porGrupo.slice(0, 2).map(([codigo, valor]) => (
+                <Cifra
+                  key={codigo}
+                  label={GRUPOS[codigo] ?? codigo}
+                  valor={formatearValor(valor)}
+                  detalle={`${Math.round((valor / (gastos.reduce((s, g) => s + g.valor, 0) || 1)) * 100)} % del total`}
+                  icono={codigo === '52' ? Store : codigo === '51' ? Building2 : Receipt}
+                />
+              ))}
+              {porPagar > 0 && (
+                <Cifra label="Por pagar" valor={formatearValor(porPagar)} tono="bg-amber-500/15 text-amber-400" icono={Wallet} />
+              )}
+              <Ranking titulo="Donde más se gasta" items={porCuenta} color="bg-red-500/70" />
             </>
           )
         }
       >
-        {data.length === 0 ? (
+        {filas.length === 0 ? (
           <EstadoVacio
             icono={CircleDollarSign}
-            titulo="No hay gastos en este período"
-            descripcion="Elige la categoría (arriendo, servicios, transporte…) y la aplicación sabe a qué cuenta va."
+            titulo={gastos.length === 0 ? 'No hay gastos en este período' : 'Ningún gasto coincide con el filtro'}
+            descripcion="Aquí aparece todo lo que se registra en cuentas de gastos (clase 5): con «Nuevo gasto», con comprobantes contables, por ajustes de inventario o por depreciación."
             compacto
           />
         ) : (
-          <TablaReporte columnas={columnas} filas={data} clave={(g) => g.id} vacio="" />
+          <TablaReporte columnas={columnas} filas={filas} clave={(g) => g.asiento_id} vacio="" />
         )}
       </Reporte>
 
@@ -271,13 +386,9 @@ function GastoForm({ onClose }: { onClose: () => void }) {
           </select>
         </FormField>
         <FormField label="Valor total *" error={error('valor')} hint="Con el IVA, si lo trae: suma al gasto">
-          <input
-            type="number"
-            min={0}
-            step="any"
-            inputMode="decimal"
-            value={Number.isFinite(valor) ? valor : ''}
-            onChange={(e) => setValor(e.target.valueAsNumber)}
+          <InputNumero
+            value={valor}
+            onChange={(v) => setValor(v)}
             className="input"
           />
         </FormField>

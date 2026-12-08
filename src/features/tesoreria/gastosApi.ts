@@ -76,6 +76,31 @@ export function useGastos(desde: string, hasta: string) {
 
 export type Gasto = NonNullable<ReturnType<typeof useGastos>['data']>[number]
 
+/** Toda línea de una cuenta de gastos (clase 5) del período, venga de donde venga (migración 0034) */
+export function useGastosDelPeriodo(desde: string, hasta: string) {
+  return useQuery({
+    queryKey: [...gastosKeys.all, 'contables', desde, hasta],
+    placeholderData: (previo) => previo,
+    queryFn: async () => {
+      const { filas } = await traerTodo((d, h) =>
+        supabase.rpc('gastos_del_periodo', { p_desde: desde, p_hasta: hasta }).range(d, h),
+      )
+      return filas.map((f) => ({ ...f, valor: Number(f.valor) }))
+    },
+  })
+}
+
+export type GastoContable = NonNullable<ReturnType<typeof useGastosDelPeriodo>['data']>[number]
+
+/** De dónde viene cada gasto, por el tipo de su comprobante */
+export const ORIGENES_GASTO: Record<string, { label: string; clase: string }> = {
+  CC: { label: 'Comprobante contable', clase: 'bg-sky-500/15 text-sky-400' },
+  GA: { label: 'Gasto', clase: 'bg-emerald-500/15 text-emerald-400' },
+  MI: { label: 'Inventario', clase: 'bg-violet-500/15 text-violet-400' },
+  DP: { label: 'Depreciación', clase: 'bg-slate-500/15 text-slate-300' },
+  CE: { label: 'Egreso', clase: 'bg-amber-500/15 text-amber-400' },
+}
+
 /** ¿Falta pagarlo? Quedó por pagar y no tiene un egreso vigente */
 export const gastoPorPagar = (g: Gasto) => !g.anulado_at && !g.cuenta_tesoreria_id && (!g.egreso || Boolean(g.egreso.anulado_at))
 

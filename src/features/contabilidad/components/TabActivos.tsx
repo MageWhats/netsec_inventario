@@ -18,6 +18,7 @@ import {
   useGuardarActivo,
   type ActivoConDepreciacion,
 } from '../api'
+import { InputNumero } from '@/components/ui/InputNumero'
 import { SelectorCuenta } from './Selectores'
 
 /** Computadores, muebles, vehículos: su costo, lo depreciado y la depreciación de cada mes */
@@ -237,12 +238,9 @@ function ActivoForm({ activo, onClose }: { activo: ActivoConDepreciacion | null;
   }
   const error = (c: keyof typeof errores) => (intento ? errores[c] : undefined)
   const numero = (valor: number, set: (n: number) => void) => (
-    <input
-      type="number"
-      min={0}
-      step="any"
-      value={Number.isFinite(valor) ? valor : ''}
-      onChange={(e) => set(e.target.valueAsNumber)}
+    <InputNumero
+      value={valor}
+      onChange={(v) => set(v)}
       disabled={conDepreciaciones}
       className="input"
     />

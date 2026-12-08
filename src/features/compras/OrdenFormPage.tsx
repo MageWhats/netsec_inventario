@@ -10,6 +10,7 @@ import { useProveedores, type Proveedor } from '@/features/proveedores/api'
 import { mensajeError } from '@/lib/errores'
 import { formatearPrecio } from '@/lib/format'
 import { formatearOrden, useGuardarOrden, useOrden, type OrdenDetalle } from './api'
+import { InputNumero } from '@/components/ui/InputNumero'
 
 interface LineaOrden {
   producto: Pick<Producto, 'id' | 'sku' | 'nombre'>
@@ -185,25 +186,18 @@ function Formulario({ orden }: { orden: OrdenDetalle | null }) {
                   </div>
                   <label className="text-xs text-slate-400">
                     Cantidad
-                    <input
-                      type="number"
-                      min={1}
-                      step={1}
-                      inputMode="numeric"
-                      value={Number.isFinite(l.cantidad) ? l.cantidad : ''}
-                      onChange={(e) => cambiar(l.producto.id, { cantidad: e.target.valueAsNumber })}
+                    <InputNumero
+                      decimales={0}
+                      value={l.cantidad}
+                      onChange={(v) => cambiar(l.producto.id, { cantidad: v })}
                       className="input mt-1 w-24"
                     />
                   </label>
                   <label className="text-xs text-slate-400">
                     Costo unitario
-                    <input
-                      type="number"
-                      min={0}
-                      step="any"
-                      inputMode="decimal"
-                      value={Number.isFinite(l.costo) ? l.costo : ''}
-                      onChange={(e) => cambiar(l.producto.id, { costo: e.target.valueAsNumber })}
+                    <InputNumero
+                      value={l.costo}
+                      onChange={(v) => cambiar(l.producto.id, { costo: v })}
                       className="input mt-1 w-36"
                     />
                   </label>
