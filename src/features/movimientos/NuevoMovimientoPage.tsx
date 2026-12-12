@@ -126,6 +126,14 @@ function lineasDeEntrada({ movimiento, detalle }: Edicion, productos: Producto[]
   return [...porProducto.values()]
 }
 
+type QuienCobraFlete = 'proveedor' | 'transportadora' | 'pagado'
+/** Quién cobra el flete de una compra (pagarlo en el momento solo lo registra quien lleva la contabilidad) */
+const QUIEN_COBRA_FLETE: { valor: QuienCobraFlete; label: string }[] = [
+  { valor: 'proveedor', label: 'En la factura del proveedor' },
+  { valor: 'transportadora', label: 'Una transportadora' },
+  { valor: 'pagado', label: 'Ya lo pagué' },
+]
+
 const buscarProducto = (p: Producto, t: string) =>
   [p.sku, p.nombre, p.marca, p.modelo, p.codigo_barras].some((v) => v?.toLowerCase().includes(t))
 const productoExacto = (items: Producto[], texto: string) =>
@@ -190,6 +198,14 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
   const [notas, setNotas] = useState(editando?.notas ?? '')
   // Entradas: descuento que hizo el proveedor en la factura y, opcionalmente, el pago en el mismo paso
   const [descuento, setDescuento] = useState(edicion?.detalle?.global || Number.NaN)
+  // Flete de la compra: sube el costo de los productos. Lo cobra el proveedor, una transportadora o ya se pagó
+  const [flete, setFlete] = useState(editando?.flete || Number.NaN)
+  const [fleteQuien, setFleteQuien] = useState<QuienCobraFlete>(
+    editando?.flete_proveedor_id ? 'transportadora' : editando?.flete_cuenta_tesoreria_id ? 'pagado' : 'proveedor',
+  )
+  const [transportadoraId, setTransportadoraId] = useState(editando?.flete_proveedor_id ?? '')
+  const [cajaFlete, setCajaFlete] = useState(editando?.flete_cuenta_tesoreria_id ?? '')
+  const [modalTransportadora, setModalTransportadora] = useState(false)
   const [pagarAhora, setPagarAhora] = useState(false)
   const [cajaPago, setCajaPago] = useState('')
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('transferencia')
@@ -356,6 +372,17 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
   // Descuentos por producto más el global, frente al valor de la factura sin descuentos
   const totalBruto = lineas.reduce((s, l) => s + brutoLinea(l), 0)
   const descuentoTotal = totalBruto - totalNeto
+  const valorFlete = tipo === 'entrada' && Number.isFinite(flete) ? flete : 0
+  // Lo que vale la entrada (costo del inventario) y lo que se le debe al proveedor de la mercancía
+  const totalEntrada = totalNeto + valorFlete
+  const fleteExterno = valorFlete > 0 && fleteQuien !== 'proveedor' ? valorFlete : 0
+  const totalProveedor = totalEntrada - fleteExterno
+  if (valorFlete < 0) erroresCabecera.flete = 'El flete no puede ser negativo.'
+  else if (valorFlete > 0 && fleteQuien === 'transportadora' && !transportadoraId) {
+    erroresCabecera.flete = 'Elige la transportadora que cobra el flete.'
+  } else if (valorFlete > 0 && fleteQuien === 'pagado' && !cajaFlete) {
+    erroresCabecera.flete = 'Elige de qué caja o banco se pagó el flete.'
+  }
   if (valorDescuento < 0) erroresCabecera.descuento = 'El descuento no puede ser negativo.'
   else if (valorDescuento > 0 && valorDescuento >= totalValor) {
     erroresCabecera.descuento = 'El descuento debe ser menor que el valor de los productos (ya con sus descuentos).'
@@ -395,6 +422,14 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
           p_notas: notas,
           p_fecha: new Date(fecha).toISOString(),
           p_descuento: valorDescuento,
+          p_flete:
+            valorFlete > 0
+              ? {
+                  valor: valorFlete,
+                  ...(fleteQuien === 'transportadora' && { transportadora_id: transportadoraId }),
+                  ...(fleteQuien === 'pagado' && { cuenta_tesoreria_id: cajaFlete }),
+                }
+              : null,
         },
         {
           onSuccess: () => {
@@ -415,6 +450,14 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
           p_notas: notas,
           p_fecha: new Date(fecha).toISOString(),
           p_descuento: valorDescuento,
+          p_flete:
+            valorFlete > 0
+              ? {
+                  valor: valorFlete,
+                  ...(fleteQuien === 'transportadora' && { transportadora_id: transportadoraId }),
+                  ...(fleteQuien === 'pagado' && { cuenta_tesoreria_id: cajaFlete }),
+                }
+              : null,
           p_pago: pagarAhora
             ? { cuenta_tesoreria_id: cajaPago, metodo: metodoPago, referencia: referenciaPago.trim() || null }
             : null,
@@ -744,6 +787,84 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
               </FormField>
             )}
 
+            {tipo === 'entrada' && (
+              // No es un FormField (<label>): tiene varios controles
+              <div className="md:col-span-2">
+                <span className="mb-1 block text-sm text-slate-300">Flete de la compra</span>
+                <div className="grid gap-2 sm:grid-cols-[10rem_1fr]">
+                  <InputNumero
+                    value={flete}
+                    onChange={(v) => setFlete(v)}
+                    placeholder="0"
+                    className="input"
+                    aria-label="Valor del flete"
+                  />
+                  {valorFlete > 0 && (
+                    <div className="flex flex-wrap rounded-lg border border-brand-border p-0.5" role="radiogroup" aria-label="Quién cobra el flete">
+                      {QUIEN_COBRA_FLETE.filter((o) => o.valor !== 'pagado' || llevaContabilidad).map((o) => (
+                        <button
+                          key={o.valor}
+                          type="button"
+                          role="radio"
+                          aria-checked={fleteQuien === o.valor}
+                          onClick={() => setFleteQuien(o.valor)}
+                          className={`flex-1 rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition ${
+                            fleteQuien === o.valor ? 'bg-brand-accent text-white' : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                {valorFlete > 0 && fleteQuien === 'transportadora' && (
+                  <div className="mt-2 flex gap-2">
+                    <div className="flex-1">
+                      <Combobox
+                        items={proveedoresActivos}
+                        getKey={(p) => p.id}
+                        getLabel={(p) => p.nombre}
+                        matches={buscarProveedor}
+                        value={proveedoresActivos.find((p) => p.id === transportadoraId) ?? null}
+                        onChange={(p) => setTransportadoraId(p?.id ?? '')}
+                        placeholder="Transportadora (Servientrega, Coordinadora…)"
+                        emptyText="No hay proveedores que coincidan"
+                      />
+                    </div>
+                    {esAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setModalTransportadora(true)}
+                        className="btn btn-secondary"
+                        title="Nueva transportadora"
+                      >
+                        <Plus className="size-4" />
+                      </button>
+                    )}
+                  </div>
+                )}
+                {valorFlete > 0 && fleteQuien === 'pagado' && (
+                  <div className="mt-2">
+                    <SelectorCaja value={cajaFlete} onChange={setCajaFlete} vacio="¿De qué caja o banco se pagó?" />
+                  </div>
+                )}
+                {mostrarErrores && erroresCabecera.flete ? (
+                  <span className="mt-1 block text-xs text-red-400">{erroresCabecera.flete}</span>
+                ) : (
+                  <span className="mt-1 block text-xs text-slate-500">
+                    {valorFlete <= 0
+                      ? 'Lo que costó traer la mercancía: se suma al costo de los productos, repartido según su valor.'
+                      : fleteQuien === 'proveedor'
+                        ? 'Viene en la factura del proveedor: se le debe la mercancía más el flete.'
+                        : fleteQuien === 'transportadora'
+                          ? 'Queda por pagar a la transportadora (cuenta 2335); al proveedor solo se le debe la mercancía.'
+                          : 'Sale de esa caja o banco con la fecha de la entrada; al proveedor solo se le debe la mercancía.'}
+                  </span>
+                )}
+              </div>
+            )}
+
             {tipo === 'entrada' && llevaContabilidad && !editando && (
               // No es un FormField (<label>): tiene varios controles
               <div className="md:col-span-2">
@@ -786,7 +907,7 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
                 ) : (
                   <span className="mt-1 block text-xs text-slate-500">
                     {pagarAhora
-                      ? `Se paga todo (${formatearPrecio(totalNeto)}) con la fecha de la entrada: la deuda con el proveedor queda en cero.`
+                      ? `Se paga todo lo del proveedor (${formatearPrecio(totalProveedor)}) con la fecha de la entrada: la deuda con él queda en cero.`
                       : 'Si no, queda por pagar al proveedor y lo pagas después desde la entrada.'}
                   </span>
                 )}
@@ -963,12 +1084,24 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
                 </div>
               </>
             )}
+            {valorFlete > 0 && (
+              <div>
+                <span className="block text-xs text-slate-400">Flete</span>
+                <span className="text-lg font-semibold">+{formatearPrecio(valorFlete)}</span>
+              </div>
+            )}
             <div>
               <span className="block text-xs text-slate-400">
-                {tipo === 'salida' ? 'Total venta' : tipo === 'entrada' ? 'Total a pagar' : 'Total costo'}
+                {tipo === 'salida' ? 'Total venta' : tipo === 'entrada' && fleteExterno === 0 ? 'Total a pagar' : 'Total costo'}
               </span>
-              <span className="text-lg font-semibold">{formatearPrecio(totalNeto)}</span>
+              <span className="text-lg font-semibold">{formatearPrecio(totalEntrada)}</span>
             </div>
+            {fleteExterno > 0 && (
+              <div>
+                <span className="block text-xs text-slate-400">Al proveedor</span>
+                <span className="text-lg font-semibold">{formatearPrecio(totalProveedor)}</span>
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-3">
             {mostrarErrores && !esValido && (
@@ -1001,8 +1134,9 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
       >
         <p>
           {editando ? 'La entrada quedará con' : 'Se registrarán'} <strong>{totalUnidades}</strong> unidad(es) de <strong>{lineas.length}</strong> producto(s) por{' '}
-          <strong>{formatearPrecio(totalNeto)}</strong>
-          {descuentoTotal > 0 && <> (con {formatearPrecio(descuentoTotal)} de descuentos ya aplicados a los costos)</>}.
+          <strong>{formatearPrecio(totalEntrada)}</strong>
+          {descuentoTotal > 0 && <> (con {formatearPrecio(descuentoTotal)} de descuentos ya aplicados a los costos)</>}
+          {valorFlete > 0 && <>, incluido un flete de {formatearPrecio(valorFlete)} repartido en los costos</>}.
         </p>
         {tipo === 'entrada' && !editando && (
           <p className="mt-3">
@@ -1045,7 +1179,14 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
         <ClienteFormModal open={modalTercero} onClose={() => setModalTercero(false)} onSaved={setClienteId} />
       )}
       {tipo === 'entrada' && (
-        <ProveedorFormModal open={modalTercero} onClose={() => setModalTercero(false)} onSaved={setProveedorId} />
+        <>
+          <ProveedorFormModal open={modalTercero} onClose={() => setModalTercero(false)} onSaved={setProveedorId} />
+          <ProveedorFormModal
+            open={modalTransportadora}
+            onClose={() => setModalTransportadora(false)}
+            onSaved={setTransportadoraId}
+          />
+        </>
       )}
     </>
   )

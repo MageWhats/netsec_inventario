@@ -18,7 +18,7 @@ const SELECT_LINEA = `
   movimiento:movimientos!inner(
     id, numero, tipo, fecha, referencia, notas, motivo,
     cliente:clientes(id, nombre, tipo_documento, documento),
-    proveedor:proveedores(id, nombre)
+    proveedor:proveedores!movimientos_proveedor_id_fkey(id, nombre)
   )
 `
 

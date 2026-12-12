@@ -71,7 +71,9 @@ export function useMovimientos(filtros: FiltrosMovimientos) {
 const SELECT_DETALLE = `
   *,
   bodega:bodegas(id, nombre),
-  proveedor:proveedores(id, nombre, nit),
+  proveedor:proveedores!movimientos_proveedor_id_fkey(id, nombre, nit),
+  transportadora:proveedores!movimientos_flete_proveedor_id_fkey(id, nombre),
+  caja_flete:cuentas_tesoreria(nombre),
   cliente:clientes(id, nombre, tipo_documento, documento),
   items:movimiento_items(
     id, cantidad, precio_unitario,

@@ -20,7 +20,7 @@ const LOTE_IDS = 150
 
 const SELECT_ORIGEN = `
   id, cantidad, producto_id, unidad_id,
-  movimiento:movimientos!inner(id, numero, tipo, fecha, created_at, referencia, anulado_at, anula_id, proveedor:proveedores(nombre))
+  movimiento:movimientos!inner(id, numero, tipo, fecha, created_at, referencia, anulado_at, anula_id, proveedor:proveedores!movimientos_proveedor_id_fkey(nombre))
 `
 
 /**

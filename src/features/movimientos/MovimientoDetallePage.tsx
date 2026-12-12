@@ -66,6 +66,14 @@ export function MovimientoDetallePage() {
   const totalUnidades = grupos.reduce((s, g) => s + g.cantidad, 0)
   // Entradas: lo que rebajó el proveedor, ya repartido en los costos de las líneas
   const descuento = movimiento.tipo === 'entrada' ? Number(movimiento.descuento ?? 0) : 0
+  // Entradas: el flete también va repartido en los costos; si lo cobra otro, no se le debe al proveedor
+  const flete = movimiento.tipo === 'entrada' ? Number(movimiento.flete ?? 0) : 0
+  const fleteExterno = flete > 0 && (movimiento.flete_proveedor_id || movimiento.flete_cuenta_tesoreria_id) ? flete : 0
+  const quienFlete = movimiento.transportadora
+    ? `lo cobra ${movimiento.transportadora.nombre}`
+    : movimiento.caja_flete
+      ? `pagado de ${movimiento.caja_flete.nombre}`
+      : 'en la factura del proveedor'
   // Margen de la venta con el costo guardado en cada línea (solo si todas lo tienen)
   const costoVenta =
     movimiento.tipo === 'salida' && movimiento.items.every((i) => i.costo_unitario !== null)
@@ -292,7 +300,7 @@ export function MovimientoDetallePage() {
 
       {/* Cobro: dato interno (admin y lectura), no sale en el comprobante impreso */}
       {movimiento.tipo === 'salida' && verCostos && !anulado && <PagosVenta venta={movimiento} />}
-      {movimiento.tipo === 'entrada' && verContabilidad && !anulado && <PagosEntrada entrada={movimiento} total={total} />}
+      {movimiento.tipo === 'entrada' && verContabilidad && !anulado && <PagosEntrada entrada={movimiento} total={total - fleteExterno} />}
 
       <section className="overflow-hidden rounded-2xl border border-brand-border bg-brand-card print:border-slate-300 print:bg-white">
         <div className="overflow-x-auto">
@@ -352,22 +360,32 @@ export function MovimientoDetallePage() {
               ))}
             </tbody>
             <tfoot className="border-t border-brand-border font-semibold">
-              {mostrarValores && descuento > 0 && (
+              {mostrarValores && (descuento > 0 || flete > 0) && (
                 <>
                   <tr className="font-normal text-slate-400 print:text-black">
                     <td className="px-4 pt-3" colSpan={3}>
-                      Valor de la factura antes del descuento
+                      Valor de la mercancía en la factura{descuento > 0 ? ' antes del descuento' : ''}
                     </td>
-                    <td className="px-4 pt-3 text-right whitespace-nowrap">{formatearPrecio(total + descuento)}</td>
+                    <td className="px-4 pt-3 text-right whitespace-nowrap">{formatearPrecio(total + descuento - flete)}</td>
                   </tr>
-                  <tr className="font-normal text-slate-400 print:text-black">
-                    <td className="px-4 pt-1" colSpan={3}>
-                      Descuento del proveedor <span className="text-xs">(ya repartido en los costos de arriba)</span>
-                    </td>
-                    <td className="px-4 pt-1 text-right whitespace-nowrap text-emerald-400 print:text-black">
-                      −{formatearPrecio(descuento)}
-                    </td>
-                  </tr>
+                  {descuento > 0 && (
+                    <tr className="font-normal text-slate-400 print:text-black">
+                      <td className="px-4 pt-1" colSpan={3}>
+                        Descuento del proveedor <span className="text-xs">(ya repartido en los costos de arriba)</span>
+                      </td>
+                      <td className="px-4 pt-1 text-right whitespace-nowrap text-emerald-400 print:text-black">
+                        −{formatearPrecio(descuento)}
+                      </td>
+                    </tr>
+                  )}
+                  {flete > 0 && (
+                    <tr className="font-normal text-slate-400 print:text-black">
+                      <td className="px-4 pt-1" colSpan={3}>
+                        Flete, {quienFlete} <span className="text-xs">(ya repartido en los costos de arriba)</span>
+                      </td>
+                      <td className="px-4 pt-1 text-right whitespace-nowrap">+{formatearPrecio(flete)}</td>
+                    </tr>
+                  )}
                 </>
               )}
               <tr>

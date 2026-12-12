@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { PGlite } from '@electric-sql/pglite'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { aplicarMigracionesDesde, como, crearBase, crearProducto, crearProveedor, registrar, unaComo } from './base'
@@ -66,7 +67,7 @@ describe('nombres del PUC', () => {
   })
 
   it('un nuevo faltante va a la cuenta nueva y se puede volver a ejecutar', async () => {
-    await aplicarMigracionesDesde(db, '0032')
+    await db.exec(readFileSync(new URL('../../supabase/migrations/0033_nombres_puc.sql', import.meta.url), 'utf8'))
     const { id } = await unaComo<{ id: string }>(
       db,
       'admin',

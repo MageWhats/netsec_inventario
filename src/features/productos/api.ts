@@ -359,10 +359,10 @@ export function useActualizarUnidad() {
 // ---------------------------------------------------------------------
 
 const SELECT_MOVIMIENTO_ITEM =
-  'cantidad, movimiento:movimientos!inner(id, numero, tipo, fecha, referencia, notas, motivo, cliente:clientes(id, nombre), proveedor:proveedores(id, nombre))'
+  'cantidad, movimiento:movimientos!inner(id, numero, tipo, fecha, referencia, notas, motivo, cliente:clientes(id, nombre), proveedor:proveedores!movimientos_proveedor_id_fkey(id, nombre))'
 
 const SELECT_KARDEX =
-  'id, cantidad, unidad_id, movimiento:movimientos!inner(id, numero, tipo, fecha, created_at, referencia, notas, motivo, anulado_at, anula_id, cliente:clientes(id, nombre), proveedor:proveedores(id, nombre))'
+  'id, cantidad, unidad_id, movimiento:movimientos!inner(id, numero, tipo, fecha, created_at, referencia, notas, motivo, anulado_at, anula_id, cliente:clientes(id, nombre), proveedor:proveedores!movimientos_proveedor_id_fkey(id, nombre))'
 
 /** Un movimiento anulado y el ajuste que lo anula se cancelan entre sí: no entran en la trazabilidad */
 const vigente = (item: { movimiento: { anulado_at: string | null; anula_id: string | null } }) =>

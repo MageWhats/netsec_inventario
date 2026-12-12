@@ -180,6 +180,15 @@ Las migraciones están en `supabase/migrations/` y se ejecutan **en orden** en S
     (`gastos_del_periodo()`). Sin lo anulado ni el cierre del ejercicio. Si la línea no dice el tercero, se toma el
     de otra línea del mismo comprobante. **Ejecútala antes de subir el código.**
 
+35. `0035_flete_entradas.sql`: **flete de las compras.** El flete para traer la mercancía es parte del costo del
+    inventario: se reparte entre los productos de la entrada según su valor (ya con descuentos) y les sube el costo.
+    Lo cobra el mismo proveedor (D 1435 / C 2205 proveedor), una transportadora (C 2335 a su nombre, se le paga con un
+    egreso a la 2335) o ya se pagó de una caja o banco (C caja o banco). Lo que se le debe y se le paga al proveedor
+    desde la entrada no incluye el flete que cobra otro. Anular la entrada lo reversa y editarla lo recalcula. La
+    categoría de gasto «Transporte y fletes» (fletes de venta) pasa a la 523550. Como `movimientos` queda con dos
+    relaciones a `proveedores`, el código nombra la del proveedor (`movimientos_proveedor_id_fkey`): **ejecuta la
+    migración e inmediatamente sube el código.**
+
 **Auditoría:** `node scripts/auditar.mjs "<tabla>?<filtros>"` o `node scripts/auditar.mjs rpc/<función> '<json>'`
 consulta la base de producción con un usuario de rol *Solo lectura* (se niega a funcionar con otro rol). Solo hace
 consultas. Como el inicio de sesión tiene CAPTCHA, usa el token de una sesión del auditor: se inicia sesión con él en

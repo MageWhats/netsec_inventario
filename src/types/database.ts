@@ -552,6 +552,9 @@ export type Database = {
           anula_id: string | null
           cufe: string | null
           descuento: number
+          flete: number
+          flete_proveedor_id: string | null
+          flete_cuenta_tesoreria_id: string | null
         }
         Insert: {
           id?: string
@@ -603,6 +606,20 @@ export type Database = {
             columns: ['movimiento_origen_id']
             isOneToOne: false
             referencedRelation: 'movimientos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'movimientos_flete_proveedor_id_fkey'
+            columns: ['flete_proveedor_id']
+            isOneToOne: false
+            referencedRelation: 'proveedores'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'movimientos_flete_cuenta_tesoreria_id_fkey'
+            columns: ['flete_cuenta_tesoreria_id']
+            isOneToOne: false
+            referencedRelation: 'cuentas_tesoreria'
             referencedColumns: ['id']
           },
           {
@@ -1815,6 +1832,7 @@ export type Database = {
           p_fecha?: string | null
           p_descuento?: number
           p_pago?: Json | null
+          p_flete?: Json | null
         }
         Returns: string
       }
@@ -1878,6 +1896,7 @@ export type Database = {
           p_notas?: string | null
           p_fecha?: string | null
           p_descuento?: number
+          p_flete?: Json | null
         }
         Returns: string
       }
