@@ -47,6 +47,7 @@ truncate table
   public.extractos,
   public.depreciaciones,
   public.activos_fijos,
+  public.cruces,
   public.asientos,
   public.comprobantes,
   public.periodos,

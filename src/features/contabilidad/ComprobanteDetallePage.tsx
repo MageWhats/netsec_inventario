@@ -12,7 +12,7 @@ import { mensajeError } from '@/lib/errores'
 import { formatearFecha } from '@/lib/format'
 import { tablaDesdeColumnas } from '@/lib/exportar'
 import { formatearNumero } from '@/features/movimientos/tipos'
-import { TIPOS_COMPROBANTE, TIPOS_MANUALES, etiquetaComprobante, formatearDia, useAnularComprobante, useComprobante } from './api'
+import { TIPOS_COMPROBANTE, TIPOS_MANUALES, etiquetaComprobante, formatearDia, formatearValor, useAnularComprobante, useComprobante } from './api'
 import { columnasLineas } from './components/columnasLineas'
 import { TablaLineas } from './components/TablaLineas'
 import { useTituloPestana } from '@/app/pestanas'
@@ -111,6 +111,30 @@ export function ComprobanteDetallePage() {
       <div className="overflow-hidden rounded-2xl border border-brand-border bg-brand-card">
         <TablaLineas lineas={comprobante.asientos} />
       </div>
+
+      {/* Cruces con ventas y entradas (migración 0036) */}
+      {comprobante.asientos.some((a) => a.cruces.length > 0) && (
+        <section className="mt-4 rounded-2xl border border-brand-border bg-brand-card p-4">
+          <h2 className="mb-2 text-sm font-medium text-slate-300">
+            Cruzado con facturas{comprobante.anulado_at && <span className="text-red-400"> (sin efecto: comprobante anulado)</span>}
+          </h2>
+          <ul className="space-y-1 text-sm">
+            {comprobante.asientos.flatMap((a) =>
+              a.cruces.map((c) => (
+                <li key={c.id} className="flex flex-wrap gap-x-3">
+                  <span className="text-slate-400">Línea {a.linea}</span>
+                  {c.movimiento && (
+                    <Link to={`/movimientos/${c.movimiento.id}`} className="font-mono hover:text-brand-cyan">
+                      {formatearNumero(c.movimiento)}
+                    </Link>
+                  )}
+                  <span className="ml-auto tabular-nums">{formatearValor(Number(c.valor))}</span>
+                </li>
+              )),
+            )}
+          </ul>
+        </section>
+      )}
 
       <AnularModal
         open={anulando}

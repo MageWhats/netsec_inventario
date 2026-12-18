@@ -28,6 +28,7 @@ import {
 import { useCambiosPestana, useTituloPestana } from '@/app/pestanas'
 import { TerceroFormModal } from '@/features/terceros/components/TerceroFormModal'
 import { InputNumero } from '@/components/ui/InputNumero'
+import { CruceFacturas, type Aplicacion } from './components/CruceFacturas'
 import { SelectorCuenta, SelectorTercero } from './components/Selectores'
 
 interface Linea {
@@ -37,6 +38,8 @@ interface Linea {
   descripcion: string
   debito: number
   credito: number
+  /** Facturas con las que se cruza (líneas crédito a la 1305 o débito a la 2205) */
+  aplicaciones: Aplicacion[]
 }
 
 let siguienteClave = 0
@@ -47,9 +50,17 @@ const lineaVacia = (): Linea => ({
   descripcion: '',
   debito: Number.NaN,
   credito: Number.NaN,
+  aplicaciones: [],
 })
 
 const valor = (n: number) => (Number.isFinite(n) ? Math.round(n * 100) / 100 : 0)
+
+/** ¿La línea se puede cruzar con facturas? Crédito a clientes (1305) con un cliente, o débito a proveedores (2205) con un proveedor */
+function cruceDe(l: Linea): 'cliente' | 'proveedor' | null {
+  if (l.cuenta.startsWith('1305') && valor(l.credito) > 0 && l.tercero?.clase === 'cliente') return 'cliente'
+  if (l.cuenta.startsWith('2205') && valor(l.debito) > 0 && l.tercero?.clase === 'proveedor') return 'proveedor'
+  return null
+}
 
 function errorLinea(l: Linea, cuentas: Map<string, Cuenta>): string | undefined {
   if (!l.cuenta) return 'Elige la cuenta.'
@@ -58,6 +69,11 @@ function errorLinea(l: Linea, cuentas: Map<string, Cuenta>): string | undefined 
   if (d < 0 || c < 0) return 'Los valores no pueden ser negativos.'
   if ((d > 0) === (c > 0)) return 'Escribe el valor en débito o en crédito (uno solo).'
   if (cuentas.get(l.cuenta)?.exige_tercero && !l.tercero) return 'Esta cuenta exige indicar el tercero.'
+  if (cruceDe(l)) {
+    const cruzado = l.aplicaciones.reduce((s, a) => s + valor(a.valor), 0)
+    if (l.aplicaciones.some((a) => valor(a.valor) <= 0)) return 'Escribe el valor que se cruza con cada factura marcada.'
+    if (Math.round((cruzado - d - c) * 100) > 0) return 'Lo cruzado con facturas supera el valor de la línea.'
+  }
   return undefined
 }
 
@@ -107,6 +123,7 @@ export function EditarComprobantePage() {
           descripcion: a.descripcion ?? '',
           debito: a.debito > 0 ? Number(a.debito) : Number.NaN,
           credito: a.credito > 0 ? Number(a.credito) : Number.NaN,
+          aplicaciones: a.cruces.map((c) => ({ movimientoId: c.movimiento?.id ?? '', valor: Number(c.valor) })),
         })),
       }}
     />
@@ -183,6 +200,10 @@ function ComprobanteForm({ edicion }: { edicion?: Edicion }) {
       credito: valor(l.credito),
       descripcion: l.descripcion.trim() || undefined,
       ...(l.tercero && { [`${l.tercero.clase}_id`]: l.tercero.id }),
+      ...(cruceDe(l) &&
+        l.aplicaciones.length > 0 && {
+          aplicaciones: l.aplicaciones.map((a) => ({ movimiento_id: a.movimientoId, valor: valor(a.valor) })),
+        }),
     }))
     const alGuardar = { onSuccess: (id: string) => navigate(`/contabilidad/comprobantes/${id}`, { replace: true }) }
     if (edicion) {
@@ -304,14 +325,14 @@ function ComprobanteForm({ edicion }: { edicion?: Edicion }) {
                     cuentas={cuentas.data ?? []}
                     soloMovimiento
                     value={l.cuenta}
-                    onChange={(codigo) => actualizar(l.clave, { cuenta: codigo })}
+                    onChange={(codigo) => actualizar(l.clave, { cuenta: codigo, aplicaciones: [] })}
                   />
                 </FormField>
                 <FormField label={cuenta?.exige_tercero ? 'Tercero *' : 'Tercero'}>
                   <SelectorTercero
                     opciones={terceros.data ?? []}
                     value={l.tercero}
-                    onChange={(t) => actualizar(l.clave, { tercero: t && { clase: t.clase, id: t.id } })}
+                    onChange={(t) => actualizar(l.clave, { tercero: t && { clase: t.clase, id: t.id }, aplicaciones: [] })}
                     onCrear={(texto) => setCreandoTercero({ clave: l.clave, texto })}
                   />
                 </FormField>
@@ -358,6 +379,16 @@ function ComprobanteForm({ edicion }: { edicion?: Edicion }) {
                     <Trash2 className="size-4" />
                   </button>
                 </div>
+                {cruceDe(l) && (
+                  <CruceFacturas
+                    clase={cruceDe(l)!}
+                    terceroId={l.tercero!.id}
+                    valorLinea={valor(l.debito) + valor(l.credito)}
+                    aplicaciones={l.aplicaciones}
+                    onChange={(aplicaciones) => actualizar(l.clave, { aplicaciones })}
+                    comprobanteId={edicion?.id}
+                  />
+                )}
                 {error && <p className="text-sm text-red-400 lg:col-span-6">{error}</p>}
               </div>
             )
@@ -429,7 +460,7 @@ function ComprobanteForm({ edicion }: { edicion?: Edicion }) {
             : undefined
         }
         onSaved={(id, clase) => {
-          if (creandoTercero) actualizar(creandoTercero.clave, { tercero: { clase, id } })
+          if (creandoTercero) actualizar(creandoTercero.clave, { tercero: { clase, id }, aplicaciones: [] })
         }}
       />
     </>

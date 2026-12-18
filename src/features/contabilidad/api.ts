@@ -405,7 +405,8 @@ const SELECT_COMPROBANTE = `
     cuenta_info:cuentas(nombre),
     cliente:clientes(nombre, documento),
     proveedor:proveedores(nombre, nit),
-    tercero:terceros(nombre, documento)
+    tercero:terceros(nombre, documento),
+    cruces(id, valor, movimiento:movimientos(id, numero, tipo))
   )
 ` as const
 
@@ -470,6 +471,41 @@ export interface LineaComprobante {
   cliente_id?: string
   proveedor_id?: string
   tercero_id?: string
+  /** Ventas (1305) o entradas (2205) con las que se cruza la línea (migración 0036) */
+  aplicaciones?: { movimiento_id: string; valor: number }[]
+}
+
+/** Ventas a crédito con saldo de un cliente, o entradas por pagar de un proveedor, para cruzarlas en un comprobante */
+export function useFacturasPorCruzar(clase: 'cliente' | 'proveedor', terceroId: string, excluirComprobante?: string) {
+  return useQuery({
+    queryKey: [...contabilidadKeys.all, 'por-cruzar', clase, terceroId, excluirComprobante ?? null],
+    enabled: Boolean(terceroId),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('facturas_por_cruzar', {
+        p_clase: clase,
+        p_tercero_id: terceroId,
+        p_excluir_comprobante: excluirComprobante ?? null,
+      })
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+/** Comprobantes contables cruzados con una venta o una entrada */
+export function useCrucesDe(movimientoId: string, enabled = true) {
+  return useQuery({
+    queryKey: [...contabilidadKeys.all, 'cruces', movimientoId],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('cruces')
+        .select('id, valor, asiento:asientos(comprobante:comprobantes(id, tipo, numero, fecha, descripcion, anulado_at))')
+        .eq('movimiento_id', movimientoId)
+      if (error) throw error
+      return data.filter((c) => c.asiento && !c.asiento.comprobante?.anulado_at)
+    },
+  })
 }
 
 export function useRegistrarComprobante() {

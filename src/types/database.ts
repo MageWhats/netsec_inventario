@@ -1300,6 +1300,27 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      cruces: {
+        Row: { id: string; asiento_id: string; movimiento_id: string; valor: number; created_at: string }
+        Insert: never
+        Update: never
+        Relationships: [
+          {
+            foreignKeyName: 'cruces_asiento_id_fkey'
+            columns: ['asiento_id']
+            isOneToOne: false
+            referencedRelation: 'asientos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'cruces_movimiento_id_fkey'
+            columns: ['movimiento_id']
+            isOneToOne: false
+            referencedRelation: 'movimientos'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       entrada_descuentos: {
         Row: {
           movimiento_id: string
@@ -1448,6 +1469,7 @@ export type Database = {
           retenido: number
           notas_credito: number
           notas_debito: number
+          cruzado: number
         }
         Relationships: []
       }
@@ -2083,6 +2105,18 @@ export type Database = {
           valor_inventario: number
           diferencia: number
           movimientos_pendientes: number
+        }[]
+      }
+      facturas_por_cruzar: {
+        Args: { p_clase: 'cliente' | 'proveedor'; p_tercero_id: string; p_excluir_comprobante?: string | null }
+        Returns: {
+          id: string
+          tipo: Database['public']['Enums']['tipo_movimiento']
+          numero: number
+          fecha: string
+          referencia: string | null
+          total: number
+          saldo: number
         }[]
       }
       gastos_del_periodo: {

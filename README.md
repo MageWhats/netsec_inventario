@@ -189,6 +189,13 @@ Las migraciones están en `supabase/migrations/` y se ejecutan **en orden** en S
     relaciones a `proveedores`, el código nombra la del proveedor (`movimientos_proveedor_id_fkey`): **ejecuta la
     migración e inmediatamente sube el código.**
 
+36. `0036_cruces_comprobantes.sql`: **cruces de comprobantes con facturas.** En un comprobante contable, una línea
+    crédito a la 1305 con un cliente se aplica a una o varias de sus ventas a crédito, y una línea débito a la 2205 con
+    un proveedor, a sus entradas (tabla `cruces`). El cruce baja el saldo de la venta en la cartera o lo pendiente de
+    la entrada, como un abono o un pago: sirve para cruzar anticipos, abonos recibidos por otra vía o compensaciones.
+    Anular el comprobante deshace el cruce y editarlo lo recalcula; una factura con cruces vigentes no se anula.
+    **Ejecútala antes de subir el código.**
+
 **Auditoría:** `node scripts/auditar.mjs "<tabla>?<filtros>"` o `node scripts/auditar.mjs rpc/<función> '<json>'`
 consulta la base de producción con un usuario de rol *Solo lectura* (se niega a funcionar con otro rol). Solo hace
 consultas. Como el inicio de sesión tiene CAPTCHA, usa el token de una sesión del auditor: se inicia sesión con él en

@@ -6,6 +6,8 @@ import { usePermisos } from '@/features/auth/permisos'
 import { metodosPago, type MetodoPago } from '@/features/cartera/api'
 import { etiquetaDocumento } from '@/features/tesoreria/api'
 import { AnularDocumentoModal, SelectorCaja } from '@/features/tesoreria/components/Comunes'
+import { useCrucesDe } from '@/features/contabilidad/api'
+import { CrucesDocumento } from '@/features/contabilidad/components/CrucesDocumento'
 import { mensajeError } from '@/lib/errores'
 import { fechaIso } from '@/lib/exportar'
 import { formatearPrecio } from '@/lib/format'
@@ -17,10 +19,14 @@ import { usePagarEntrada, usePagosEntrada, type PagoEntrada } from '../api'
 export function PagosEntrada({ entrada, total }: { entrada: { id: string; proveedor_id: string | null }; total: number }) {
   const { llevaContabilidad } = usePermisos()
   const { data: pagos = [], isLoading, error } = usePagosEntrada(entrada.id, true)
+  const cruces = useCrucesDe(entrada.id).data ?? []
   const [pagando, setPagando] = useState(false)
   const [anulando, setAnulando] = useState<PagoEntrada | null>(null)
 
-  const pagado = pagos.filter((p) => !p.anulado_at).reduce((s, p) => s + Number(p.valor), 0)
+  // Pagos con egreso más lo cruzado con comprobantes contables
+  const pagado =
+    pagos.filter((p) => !p.anulado_at).reduce((s, p) => s + Number(p.valor), 0) +
+    cruces.reduce((s, c) => s + Number(c.valor), 0)
   const pendiente = Math.max(Math.round((total - pagado) * 100) / 100, 0)
   const estado = pendiente === 0 ? 'Pagada' : pagado > 0 ? 'Pago parcial' : 'Por pagar'
   const colorEstado =
@@ -60,6 +66,7 @@ export function PagosEntrada({ entrada, total }: { entrada: { id: string; provee
             <p className="mt-3 text-xs text-slate-400">La entrada no tiene proveedor: no se le puede registrar un pago.</p>
           )}
 
+          <CrucesDocumento cruces={cruces} />
           {pagos.length > 0 && (
             <ul className="mt-5 divide-y divide-brand-border rounded-xl border border-brand-border">
               {pagos.map((p) => (

@@ -3,6 +3,8 @@ import { useState, type FormEvent } from 'react'
 import { FormField } from '@/components/ui/FormField'
 import { Modal } from '@/components/ui/Modal'
 import { usePermisos } from '@/features/auth/permisos'
+import { useCrucesDe } from '@/features/contabilidad/api'
+import { CrucesDocumento } from '@/features/contabilidad/components/CrucesDocumento'
 import { mensajeError } from '@/lib/errores'
 import { fechaIso } from '@/lib/exportar'
 import { formatearFecha, formatearPrecio } from '@/lib/format'
@@ -27,6 +29,7 @@ interface PagosVentaProps {
 export function PagosVenta({ venta }: PagosVentaProps) {
   const { esAdmin } = usePermisos()
   const { data, isLoading, error } = usePagosVenta(venta.id, venta.credito)
+  const cruces = useCrucesDe(venta.id, venta.credito).data ?? []
   const [abonando, setAbonando] = useState(false)
   const [anulando, setAnulando] = useState<Pago | null>(null)
   const [cambiando, setCambiando] = useState(false)
@@ -104,7 +107,7 @@ export function PagosVenta({ venta }: PagosVentaProps) {
             <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
               <Cifra label="Total" valor={cartera.total} />
               <Cifra label="Devuelto" valor={cartera.devuelto} />
-              <Cifra label="Abonado" valor={cartera.pagado + cartera.retenido} />
+              <Cifra label="Abonado" valor={cartera.pagado + cartera.retenido + Number(cartera.cruzado ?? 0)} />
               <Cifra
                 label="Saldo"
                 valor={cartera.saldo}
@@ -173,6 +176,7 @@ export function PagosVenta({ venta }: PagosVentaProps) {
               </ul>
             )}
 
+            <CrucesDocumento cruces={cruces} />
             <NotasVenta ventaId={venta.id} notas={notas} saldo={cartera.saldo} />
           </>
         )
