@@ -555,6 +555,7 @@ export type Database = {
           flete: number
           flete_proveedor_id: string | null
           flete_cuenta_tesoreria_id: string | null
+          cuenta_tesoreria_id: string | null
         }
         Insert: {
           id?: string
@@ -613,6 +614,13 @@ export type Database = {
             columns: ['flete_proveedor_id']
             isOneToOne: false
             referencedRelation: 'proveedores'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'movimientos_cuenta_tesoreria_id_fkey'
+            columns: ['cuenta_tesoreria_id']
+            isOneToOne: false
+            referencedRelation: 'cuentas_tesoreria'
             referencedColumns: ['id']
           },
           {
@@ -1561,6 +1569,10 @@ export type Database = {
           movimiento_origen_id: string | null
           anulado_at: string | null
           anula_id: string | null
+          credito: boolean
+          vence: string | null
+          saldo_credito: number | null
+          cuenta_cobro: string | null
         }
         Relationships: []
       }
@@ -1696,8 +1708,13 @@ export type Database = {
           p_credito?: boolean
           p_vence?: string | null
           p_cotizacion_id?: string | null
+          p_cuenta_tesoreria_id?: string | null
         }
         Returns: string
+      }
+      cajas_para_cobrar: {
+        Args: Record<PropertyKey, never>
+        Returns: { id: string; nombre: string; tipo: 'caja' | 'banco' }[]
       }
       cambiar_forma_pago: {
         Args: { p_movimiento_id: string; p_credito: boolean; p_vence?: string | null }

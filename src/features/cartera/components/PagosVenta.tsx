@@ -22,6 +22,8 @@ interface PagosVentaProps {
     credito: boolean
     vence: string | null
     cliente_id: string | null
+    /** Contado: la caja o el banco donde entró el dinero (sin indicarlo, la caja general) */
+    caja_cobro?: { nombre: string } | null
   }
 }
 
@@ -39,6 +41,8 @@ export function PagosVenta({ venta }: PagosVentaProps) {
       <section className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-border bg-brand-card px-6 py-4 text-sm print:hidden">
         <p>
           <span className="text-slate-400">Forma de pago:</span> <span className="font-medium">Contado</span>
+          <span className="text-slate-400"> · entró a </span>
+          <span className="font-medium">{venta.caja_cobro?.nombre ?? 'Caja general'}</span>
         </p>
         {esAdmin && venta.cliente_id && (
           <button onClick={() => setCambiando(true)} className="btn btn-secondary">

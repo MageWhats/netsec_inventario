@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { fechaIso } from '@/lib/exportar'
 import { traerTodo } from '@/lib/paginar'
 import { traerCostosLineas } from '@/lib/costos'
 import type { Database, Enums, Views } from '@/types/database'
@@ -16,7 +17,11 @@ export interface FiltrosMovimientos {
   clienteId?: string
   proveedorId?: string
   limite?: number
+  /** Solo ventas: contado, a crédito pendientes, vencidas o pagadas (contado y crédito saldado) */
+  estadoPago?: EstadoPago | ''
 }
+
+export type EstadoPago = 'contado' | 'pendientes' | 'vencidas' | 'pagadas'
 
 export const movimientosKeys = {
   all: ['movimientos'] as const,
@@ -42,6 +47,18 @@ export function useMovimientos(filtros: FiltrosMovimientos) {
       if (filtros.desde) query = query.gte('fecha', new Date(`${filtros.desde}T00:00:00`).toISOString())
       if (filtros.hasta) query = query.lte('fecha', new Date(`${filtros.hasta}T23:59:59.999`).toISOString())
 
+      // Filtros con «o»: el del estado de pago y el de la búsqueda se combinan en uno solo
+      const grupos: string[] = []
+      if (filtros.estadoPago) {
+        query = query.eq('tipo', 'salida').is('anulado_at', null)
+        if (filtros.estadoPago === 'contado') query = query.eq('credito', false)
+        else if (filtros.estadoPago === 'pagadas') grupos.push('credito.eq.false,saldo_credito.lte.0')
+        else {
+          query = query.eq('credito', true).gt('saldo_credito', 0)
+          if (filtros.estadoPago === 'vencidas') query = query.lt('vence', fechaIso(new Date()))
+        }
+      }
+
       const texto = filtros.busqueda?.trim().replace(/[%_,()]/g, '')
       if (texto) {
         const condiciones = [
@@ -58,8 +75,10 @@ export function useMovimientos(filtros: FiltrosMovimientos) {
             tipos.length ? `and(numero.eq.${numero},tipo.in.(${tipos.join(',')}))` : `numero.eq.${numero}`,
           )
         }
-        query = query.or(condiciones.join(','))
+        grupos.push(condiciones.join(','))
       }
+      if (grupos.length === 1) query = query.or(grupos[0]!)
+      else if (grupos.length === 2) query = query.or(`and(or(${grupos[0]}),or(${grupos[1]}))`)
 
       const { data, error, count } = await query
       if (error) throw error
@@ -73,7 +92,8 @@ const SELECT_DETALLE = `
   bodega:bodegas(id, nombre),
   proveedor:proveedores!movimientos_proveedor_id_fkey(id, nombre, nit),
   transportadora:proveedores!movimientos_flete_proveedor_id_fkey(id, nombre),
-  caja_flete:cuentas_tesoreria(nombre),
+  caja_flete:cuentas_tesoreria!movimientos_flete_cuenta_tesoreria_id_fkey(nombre),
+  caja_cobro:cuentas_tesoreria!movimientos_cuenta_tesoreria_id_fkey(nombre),
   cliente:clientes(id, nombre, tipo_documento, documento),
   items:movimiento_items(
     id, cantidad, precio_unitario,
@@ -152,6 +172,20 @@ export function useMovimientosEnlazados(movimiento: { id: string; movimiento_ori
       if (devoluciones.error) throw devoluciones.error
       if (anulacion.error) throw anulacion.error
       return { origen: origen.data, devoluciones: devoluciones.data, anulacion: anulacion.data }
+    },
+  })
+}
+
+/** Cajas y bancos para elegir dónde entró el dinero de una venta de contado (migración 0037) */
+export function useCajasParaCobrar(enabled = true) {
+  return useQuery({
+    queryKey: ['tesoreria', 'cajas-para-cobrar'],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('cajas_para_cobrar')
+      if (error) throw error
+      return data
     },
   })
 }

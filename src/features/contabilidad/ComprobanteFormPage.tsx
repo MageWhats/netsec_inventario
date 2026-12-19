@@ -86,9 +86,61 @@ interface Edicion {
   lineas: Linea[]
 }
 
-/** Comprobante contable manual o de saldos iniciales: líneas libres que deben cuadrar */
+/** Un comprobante como punto de partida de otro nuevo (Copiar): sus líneas, sin número ni cruces */
+interface Copia {
+  etiqueta: string
+  tipo: TipoManual
+  descripcion: string
+  lineas: Linea[]
+}
+
+type AsientoComprobante = NonNullable<ReturnType<typeof useComprobante>['data']>['asientos'][number]
+
+/** Las líneas del formulario a partir de las de un comprobante guardado */
+function lineasDeAsientos(asientos: AsientoComprobante[], conCruces: boolean): Linea[] {
+  return asientos.map((a) => ({
+    clave: siguienteClave++,
+    cuenta: a.cuenta,
+    tercero: a.cliente_id
+      ? { clase: 'cliente', id: a.cliente_id }
+      : a.proveedor_id
+        ? { clase: 'proveedor', id: a.proveedor_id }
+        : a.tercero_id
+          ? { clase: 'tercero', id: a.tercero_id }
+          : null,
+    descripcion: a.descripcion ?? '',
+    debito: a.debito > 0 ? Number(a.debito) : Number.NaN,
+    credito: a.credito > 0 ? Number(a.credito) : Number.NaN,
+    aplicaciones: conCruces ? a.cruces.map((c) => ({ movimientoId: c.movimiento?.id ?? '', valor: Number(c.valor) })) : [],
+  }))
+}
+
+/**
+ * Comprobante contable manual o de saldos iniciales: líneas libres que deben cuadrar. Con ?copiar=<id> empieza como
+ * copia de otro comprobante (como en Siigo): mismas líneas, fecha de hoy y el siguiente número al guardar.
+ */
 export function ComprobanteFormPage() {
-  return <ComprobanteForm />
+  const [params] = useSearchParams()
+  const copiarId = params.get('copiar') ?? ''
+  const { data: original, isLoading, error } = useComprobante(copiarId)
+
+  if (!copiarId) return <ComprobanteForm />
+  if (isLoading) return <LoadingBlock />
+  if (error) return <p className="text-sm text-red-400">{mensajeError(error)}</p>
+  if (!original) return <p className="text-sm text-slate-400">El comprobante que se quería copiar no existe.</p>
+  return (
+    <ComprobanteForm
+      key={copiarId}
+      copia={{
+        etiqueta: etiquetaComprobante(original),
+        // Solo hay un comprobante de saldos iniciales: su copia queda como comprobante contable
+        tipo: original.tipo in TIPOS_MANUALES && original.tipo !== 'SI' ? (original.tipo as TipoManual) : 'CC',
+        descripcion: original.descripcion,
+        // Los cruces con facturas no se copian: el saldo de esas facturas ya bajó con el original
+        lineas: lineasDeAsientos(original.asientos, false),
+      }}
+    />
+  )
 }
 
 /** Editar un comprobante manual: se precarga y conserva su número */
@@ -110,27 +162,13 @@ export function EditarComprobantePage() {
         tipo: comprobante.tipo as TipoManual,
         fecha: comprobante.fecha,
         descripcion: comprobante.descripcion,
-        lineas: comprobante.asientos.map((a) => ({
-          clave: siguienteClave++,
-          cuenta: a.cuenta,
-          tercero: a.cliente_id
-            ? { clase: 'cliente', id: a.cliente_id }
-            : a.proveedor_id
-              ? { clase: 'proveedor', id: a.proveedor_id }
-              : a.tercero_id
-                ? { clase: 'tercero', id: a.tercero_id }
-                : null,
-          descripcion: a.descripcion ?? '',
-          debito: a.debito > 0 ? Number(a.debito) : Number.NaN,
-          credito: a.credito > 0 ? Number(a.credito) : Number.NaN,
-          aplicaciones: a.cruces.map((c) => ({ movimientoId: c.movimiento?.id ?? '', valor: Number(c.valor) })),
-        })),
+        lineas: lineasDeAsientos(comprobante.asientos, true),
       }}
     />
   )
 }
 
-function ComprobanteForm({ edicion }: { edicion?: Edicion }) {
+function ComprobanteForm({ edicion, copia }: { edicion?: Edicion; copia?: Copia }) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const config = useConfiguracionContable()
@@ -141,7 +179,7 @@ function ComprobanteForm({ edicion }: { edicion?: Edicion }) {
   const registrar = edicion ? editar : registrarNuevo
   const tipos = useTiposComprobante()
 
-  const [tipo, setTipo] = useState<TipoManual>(edicion?.tipo ?? (params.get('tipo') === 'SI' ? 'SI' : 'CC'))
+  const [tipo, setTipo] = useState<TipoManual>(edicion?.tipo ?? copia?.tipo ?? (params.get('tipo') === 'SI' ? 'SI' : 'CC'))
   /** Un tipo que genera la app: en vez del formulario se muestra dónde se registra */
   const [automatico, setAutomatico] = useState<string | null>(null)
   // Mientras carga (o si falla) se usa la lista conocida, para no dejar el selector vacío
@@ -150,14 +188,14 @@ function ComprobanteForm({ edicion }: { edicion?: Edicion }) {
     Object.entries(TIPOS_COMPROBANTE).map(([codigo, nombre]) => ({ codigo, nombre, manual: codigo in TIPOS_MANUALES }))
   const [fecha, setFecha] = useState(() => edicion?.fecha ?? fechaIso(new Date()))
   const [descripcion, setDescripcion] = useState(
-    edicion?.descripcion ?? (tipo === 'SI' ? 'Saldos iniciales de la contabilidad' : ''),
+    edicion?.descripcion ?? copia?.descripcion ?? (tipo === 'SI' ? 'Saldos iniciales de la contabilidad' : ''),
   )
-  const [lineas, setLineas] = useState<Linea[]>(() => edicion?.lineas ?? [lineaVacia(), lineaVacia()])
+  const [lineas, setLineas] = useState<Linea[]>(() => edicion?.lineas ?? copia?.lineas ?? [lineaVacia(), lineaVacia()])
   const [intento, setIntento] = useState(false)
   useCambiosPestana(
     !edicion && (Boolean(descripcion.trim() && descripcion !== 'Saldos iniciales de la contabilidad') || lineas.some((l) => l.cuenta)),
   )
-  useTituloPestana(edicion && `Editar ${edicion.etiqueta}`)
+  useTituloPestana(edicion ? `Editar ${edicion.etiqueta}` : copia && `Copia de ${copia.etiqueta}`)
   /** Tercero nuevo desde el buscador de una línea: lo escrito (nombre o documento) y a qué línea va */
   const [creandoTercero, setCreandoTercero] = useState<{ clave: number; texto: string } | null>(null)
 
@@ -232,11 +270,13 @@ function ComprobanteForm({ edicion }: { edicion?: Edicion }) {
   return (
     <>
       <PageHeader
-        title={edicion ? `Editar ${edicion.etiqueta}` : 'Nuevo comprobante'}
+        title={edicion ? `Editar ${edicion.etiqueta}` : copia ? `Nuevo comprobante · copia de ${copia.etiqueta}` : 'Nuevo comprobante'}
         description={
           edicion
             ? 'Conserva su número. Cada línea va a una cuenta de último nivel, en débito o en crédito. Solo se guarda si cuadra.'
-            : 'Cada línea va a una cuenta de último nivel, en débito o en crédito. Solo se guarda si cuadra.'
+            : copia
+              ? `Trae las líneas de ${copia.etiqueta} con la fecha de hoy: cambia lo que necesites. Al guardarlo toma el siguiente número; el original no cambia.`
+              : 'Cada línea va a una cuenta de último nivel, en débito o en crédito. Solo se guarda si cuadra.'
         }
       />
 

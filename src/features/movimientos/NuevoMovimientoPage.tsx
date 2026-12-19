@@ -31,6 +31,7 @@ import {
   useMovimiento,
   useRegistrarEntrada,
   useRegistrarMovimiento,
+  useCajasParaCobrar,
   useRegistrarVenta,
   useSalidasParaDevolucion,
   type MovimientoDetalle,
@@ -189,6 +190,10 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
   // Salidas: forma de pago. A crédito, la fecha límite es la de la venta más el plazo
   const [credito, setCredito] = useState(false)
   const [plazo, setPlazo] = useState(30)
+  // Contado: la caja o el banco donde entró el dinero (por defecto, la primera: la caja general)
+  const cajas = useCajasParaCobrar(tipo === 'salida').data ?? []
+  const [cajaCobro, setCajaCobro] = useState('')
+  const cajaVenta = cajaCobro || cajas[0]?.id || ''
   const [bodegaId, setBodegaId] = useState(editando?.bodega_id ?? '')
   const [clienteId, setClienteId] = useState(params.get('cliente') ?? '')
   const [proveedorId, setProveedorId] = useState(editando ? (editando.proveedor_id ?? '') : (params.get('proveedor') ?? ''))
@@ -477,6 +482,7 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
           p_fecha: new Date(fecha).toISOString(),
           p_credito: credito,
           p_vence: credito ? vence : null,
+          p_cuenta_tesoreria_id: credito ? null : cajaVenta || null,
           p_cotizacion_id: cotizacionId,
         },
         alGuardar,
@@ -938,6 +944,21 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
                       </button>
                     ))}
                   </div>
+                  {!credito && cajas.length > 0 && (
+                    <select
+                      value={cajaVenta}
+                      onChange={(e) => setCajaCobro(e.target.value)}
+                      className="input flex-1"
+                      aria-label="Dónde entró el dinero"
+                    >
+                      {cajas.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.tipo === 'caja' ? 'Efectivo · ' : ''}
+                          {c.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   {credito && (
                     <select
                       value={plazo}
@@ -959,7 +980,7 @@ function NuevoMovimientoForm({ tipo, edicion }: { tipo: TipoMovimiento; edicion?
                   <span className="mt-1 block text-xs text-slate-500">
                     {credito
                       ? `Fecha límite de pago: ${formatearFechaCorta(`${vence}T12:00:00`)}. La venta queda en la cartera hasta que se pague.`
-                      : 'El cliente paga al recibir la mercancía'}
+                      : 'El cliente paga al recibir la mercancía: elige si fue en efectivo o a qué cuenta entró'}
                   </span>
                 )}
               </div>

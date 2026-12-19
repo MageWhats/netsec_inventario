@@ -196,6 +196,13 @@ Las migraciones están en `supabase/migrations/` y se ejecutan **en orden** en S
     Anular el comprobante deshace el cruce y editarlo lo recalcula; una factura con cruces vigentes no se anula.
     **Ejecútala antes de subir el código.**
 
+37. `0037_cobro_ventas_contado.sql`: en una venta de **contado** se elige dónde entró el dinero (efectivo en una
+    caja, Nequi, un banco…) y el comprobante va contra esa cuenta en vez de la caja general; anularla, una
+    devolución o pasarla a crédito usan la misma. El listado de movimientos trae la **forma de pago y el saldo** de
+    cada venta (columna *Pago*: contado, pendiente, vencida o pagada) y un **filtro por estado de pago**. Como
+    `movimientos` queda con dos relaciones a `cuentas_tesoreria`, el código nombra cada una: **ejecuta la migración e
+    inmediatamente sube el código.**
+
 **Auditoría:** `node scripts/auditar.mjs "<tabla>?<filtros>"` o `node scripts/auditar.mjs rpc/<función> '<json>'`
 consulta la base de producción con un usuario de rol *Solo lectura* (se niega a funcionar con otro rol). Solo hace
 consultas. Como el inicio de sesión tiene CAPTCHA, usa el token de una sesión del auditor: se inicia sesión con él en
@@ -417,6 +424,9 @@ En producción el hosting ya sirve la app con HTTPS.
   estaban. Cada ficha pone su nombre («Entrada NetE-000012», «CC-000003»); un punto ámbar marca los cambios sin
   guardar y cerrar esa pestaña pide confirmación. Guardar o cancelar un formulario cierra su pestaña. Máximo 8
   abiertas: se cierra la que hace más no se usa (nunca una con cambios).
+- **Copiar comprobantes:** en la ficha de un comprobante manual, *Copiar* abre uno nuevo con sus mismas líneas y la
+  fecha de hoy (como en Siigo): se ajusta lo que haga falta y al guardarlo toma el siguiente número. Los cruces con
+  facturas no se copian.
 - **Crear terceros al vuelo:** en el buscador de terceros de un comprobante, *Crear tercero* abre el formulario con lo
   escrito (nombre o documento) y lo deja elegido en la línea.
 - **Búsqueda global:** `Ctrl + K` (o el botón *Buscar*) encuentra productos, seriales, clientes, proveedores y

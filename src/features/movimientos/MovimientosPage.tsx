@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
 import { usePermisos } from '@/features/auth/permisos'
 import { useDebounce } from '@/lib/useDebounce'
-import { useMovimientos } from './api'
+import { useMovimientos, type EstadoPago } from './api'
 import { MovimientosTabla } from './components/MovimientosTabla'
 import { esTipoMovimiento, TIPOS_MOVIMIENTO, tiposMovimiento, type TipoMovimiento } from './tipos'
 
@@ -22,8 +22,12 @@ export function MovimientosPage() {
   const [desde, setDesde] = useState(() => params.get('desde') ?? '')
   const [hasta, setHasta] = useState('')
   const [busqueda, setBusqueda] = useState('')
+  const [estadoPago, setEstadoPago] = useState<EstadoPago | ''>(() => {
+    const p = params.get('pago')
+    return p === 'contado' || p === 'pendientes' || p === 'vencidas' || p === 'pagadas' ? p : ''
+  })
   const [limite, setLimite] = useState(TAMANO_PAGINA)
-  const { esAdmin, puedeOperar } = usePermisos()
+  const { esAdmin, puedeOperar, verCostos } = usePermisos()
   // Entradas y salidas: admin y bodega. Ajustes: solo admin
   const tiposPermitidos = TIPOS_MOVIMIENTO.filter((t) => (t === 'entrada' || t === 'salida' ? puedeOperar : esAdmin))
 
@@ -34,9 +38,10 @@ export function MovimientosPage() {
     hasta,
     busqueda: busquedaDebounced,
     limite,
+    estadoPago: verCostos ? estadoPago : '',
   })
 
-  const hayFiltros = Boolean(tipo || desde || hasta || busqueda)
+  const hayFiltros = Boolean(tipo || desde || hasta || busqueda || estadoPago)
   const movimientos = data?.movimientos ?? []
   const total = data?.total ?? 0
 
@@ -45,6 +50,7 @@ export function MovimientosPage() {
     setDesde('')
     setHasta('')
     setBusqueda('')
+    setEstadoPago('')
     setLimite(TAMANO_PAGINA)
   }
 
@@ -75,7 +81,7 @@ export function MovimientosPage() {
         }
       />
 
-      <div className="mb-4 grid gap-3 md:grid-cols-[1fr_auto_auto_auto_auto] md:items-end">
+      <div className="mb-4 grid gap-3 md:grid-cols-[1fr_auto_auto_auto_auto_auto] md:items-end">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
           <input
@@ -105,6 +111,28 @@ export function MovimientosPage() {
             </option>
           ))}
         </select>
+        {verCostos ? (
+          <select
+            value={estadoPago}
+            onChange={(e) => {
+              const valor = e.target.value as EstadoPago | ''
+              setEstadoPago(valor)
+              // El estado de pago es de las ventas
+              if (valor) setTipo('salida')
+              setLimite(TAMANO_PAGINA)
+            }}
+            className="input md:w-44"
+            aria-label="Estado de pago"
+          >
+            <option value="">Todos los pagos</option>
+            <option value="pagadas">Ventas pagadas</option>
+            <option value="pendientes">Por cobrar</option>
+            <option value="vencidas">Vencidas</option>
+            <option value="contado">De contado</option>
+          </select>
+        ) : (
+          <span />
+        )}
         <label className="text-xs text-slate-400">
           Desde
           <input

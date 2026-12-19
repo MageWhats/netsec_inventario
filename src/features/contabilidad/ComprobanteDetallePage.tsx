@@ -1,4 +1,4 @@
-import { Ban, Loader2, Pencil } from 'lucide-react'
+import { Ban, Copy, Loader2, Pencil } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Dato } from '@/components/ui/Dato'
@@ -49,6 +49,16 @@ export function ComprobanteDetallePage() {
                 ...tablaDesdeColumnas(columnasLineas, comprobante.asientos),
               })}
             />
+            {llevaContabilidad && comprobante.tipo in TIPOS_MANUALES && !comprobante.anula_id && (
+              <Link
+                to={`/contabilidad/comprobantes/nuevo?copiar=${comprobante.id}`}
+                className="btn btn-secondary"
+                title="Crear uno nuevo con estas mismas líneas"
+              >
+                <Copy className="size-4" />
+                Copiar
+              </Link>
+            )}
             {anulable && (
               <Link to={`/contabilidad/comprobantes/${comprobante.id}/editar`} className="btn btn-secondary">
                 <Pencil className="size-4" />
