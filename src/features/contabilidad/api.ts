@@ -434,6 +434,34 @@ export function useComprobantes(filtro: FiltroComprobantes) {
   })
 }
 
+/** «CC-11», «cc 000011», «11» → tipo (si lo trae) y número de comprobante; null si no es un número */
+export function parsearEtiquetaComprobante(texto: string): { tipo: string | null; numero: number } | null {
+  const m = texto.trim().match(/^(?:([a-zA-Z]{2})[\s-]*)?0*(\d{1,9})$/)
+  if (!m) return null
+  return { tipo: m[1]?.toUpperCase() ?? null, numero: Number(m[2]) }
+}
+
+/** Comprobantes por su número, de cualquier fecha (para encontrarlos aunque no sean del período) */
+export function useComprobantesPorNumero(busqueda: { tipo: string | null; numero: number } | null) {
+  return useQuery({
+    queryKey: [...contabilidadKeys.all, 'por-numero', busqueda],
+    enabled: Boolean(busqueda),
+    queryFn: async () => {
+      let query = supabase
+        .from('comprobantes')
+        .select(SELECT_COMPROBANTE)
+        .eq('numero', busqueda!.numero)
+        .order('fecha', { ascending: false })
+        .order('linea', { referencedTable: 'asientos' })
+        .limit(20)
+      if (busqueda!.tipo) query = query.eq('tipo', busqueda!.tipo)
+      const { data, error } = await query
+      if (error) throw error
+      return data
+    },
+  })
+}
+
 export type ComprobanteConLineas = NonNullable<ReturnType<typeof useComprobante>['data']>
 
 export function useComprobante(id: string) {
